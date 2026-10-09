@@ -139,37 +139,34 @@ class DiscoverViewModel: ObservableObject {
         Task {
             do {
                 let response = try await roomService.fetchExplore(page: currentPage, limit: limit)
-                if let feed = response.feed {
-                    // trending ve forYou odalarını birleştiriyoruz
-                    let apiRooms = feed.trending + feed.forYou
-                    
-                    self.posts = apiRooms.map { apiRoom in
-                        let creatorUsername = !apiRoom.host.username.isEmpty ? "@" + apiRoom.host.username : "@unknown"
-                        let creatorAvatar = apiRoom.host.profile?.avatar ?? ""
-                        let roomImage = apiRoom.image ?? ""
-                        
-                        // viewersCount bilgisi bu endpoint'in RoomResponse modelinde 'listeners' olarak yoksa 
-                        // varsayılan bir değer veya details'dan max izleyici alınabilir.
-                        // Şimdilik 0 veya varsa details'dan alıyoruz.
-                        let viewers = apiRoom.details?.compactMap { $0.finalViewersCount }.max() ?? 0
-                        
-                        return DiscoverPost(
-                            roomId: apiRoom._id,
-                            creatorUserId: apiRoom.host._id,
-                            imageName: "sample_match_1", 
-                            roomImage: roomImage,
-                            title: apiRoom.title,
-                            creatorName: apiRoom.host.fullName,
-                            creatorUsername: creatorUsername,
-                            creatorImageName: creatorAvatar,
-                            viewersCount: viewers,
-                            isVerified: true,
-                            categoryId: apiRoom.category?._id,
-                            categoryName: apiRoom.category?.name
-                        )
-                    }
-                    cacheCurrentData()
+                let apiRooms = response.rooms
+
+                self.posts = apiRooms.map { apiRoom in
+                    let creatorUsername = !apiRoom.host.username.isEmpty ? "@" + apiRoom.host.username : "@unknown"
+                    let creatorAvatar = apiRoom.host.profileAvatar ?? ""
+                    let roomImage = apiRoom.coverImage ?? apiRoom.image ?? ""
+
+                    // viewersCount bilgisi bu endpoint'in RoomResponse modelinde 'listeners' olarak yoksa
+                    // varsayılan bir değer veya details'dan max izleyici alınabilir.
+                    // Şimdilik 0 veya varsa details'dan alıyoruz.
+                    let viewers = apiRoom.details?.compactMap { $0.finalViewersCount }.max() ?? 0
+
+                    return DiscoverPost(
+                        roomId: apiRoom._id,
+                        creatorUserId: apiRoom.host._id,
+                        imageName: "sample_match_1",
+                        roomImage: roomImage,
+                        title: apiRoom.title,
+                        creatorName: apiRoom.host.fullName,
+                        creatorUsername: creatorUsername,
+                        creatorImageName: creatorAvatar,
+                        viewersCount: viewers,
+                        isVerified: true,
+                        categoryId: apiRoom.category?._id,
+                        categoryName: apiRoom.category?.name
+                    )
                 }
+                cacheCurrentData()
                 isLoading = false
             } catch {
                 print("DEBUG: Explore fetch failed: \(error.localizedDescription)")

@@ -1,6 +1,14 @@
 import SwiftUI
 
 struct SearchResultsView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    private var visiblePeople: [FavoriteStreamer] {
+        people.filter { blockedUsers.allows(userId: $0.id, username: $0.username) }
+    }
+    private var visibleRooms: [Room] {
+        rooms.filter { blockedUsers.allows(userId: $0.creatorUserId, username: $0.creatorUsername) }
+    }
+
     let searchText: String
     let people: [FavoriteStreamer]
     let rooms: [Room]
@@ -54,11 +62,11 @@ struct SearchResultsView: View {
 
     @ViewBuilder
     private var chatsContent: some View {
-        if rooms.isEmpty {
+        if visibleRooms.isEmpty {
             emptyResultsView
         } else {
             VStack(spacing: 12) {
-                ForEach(rooms) { room in
+                ForEach(visibleRooms) { room in
                     SearchRoomRow(
                         room: room,
                         onProfileTap: { onRoomProfileTap(room) },
@@ -71,11 +79,11 @@ struct SearchResultsView: View {
 
     @ViewBuilder
     private var peopleContent: some View {
-        if people.isEmpty {
+        if visiblePeople.isEmpty {
             emptyResultsView
         } else {
             VStack(spacing: 12) {
-                ForEach(people) { person in
+                ForEach(visiblePeople) { person in
                     Button {
                         onPersonProfileTap(person)
                     } label: {

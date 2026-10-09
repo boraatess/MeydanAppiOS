@@ -1,6 +1,20 @@
 struct RoomsResponse: Decodable, Sendable {
-    let status: String
+    let status: String?
     let results: RoomsResults
+    let rooms: [RoomResponse]?
+    private enum CodingKeys: String, CodingKey { case status, results, data, rooms }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        if container.contains(.data) {
+            let data = try container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data)
+            rooms = try data.decode([RoomResponse].self, forKey: .rooms)
+            results = RoomsResults(followedCount: nil, interestCount: nil, followedRooms: [], interestRooms: [])
+        } else {
+            rooms = nil
+            results = try container.decode(RoomsResults.self, forKey: .results)
+        }
+    }
 }
 
 struct RoomsResults: Decodable, Sendable {
@@ -15,6 +29,7 @@ struct RoomResponse: Decodable, Sendable {
     let host: HostResponse
     let title: String
     let image: String?
+    let coverImage: String?
     let category: CategoryResponse?
     let status: Int
     let date: String?
@@ -29,6 +44,8 @@ struct RoomResponse: Decodable, Sendable {
         case title
         case name
         case image
+        case coverImage
+        case croppedCoverImage
         case category
         case status
         case date
@@ -46,9 +63,22 @@ struct RoomResponse: Decodable, Sendable {
         title = (try? container.decode(String.self, forKey: .title))
             ?? (try? container.decode(String.self, forKey: .name))
             ?? ""
-        image = try? container.decode(String.self, forKey: .image)
+        coverImage = try? container.decode(String.self, forKey: .coverImage)
+        image = (try? container.decode(String.self, forKey: .croppedCoverImage))
+            ?? (try? container.decode(String.self, forKey: .image)) ?? coverImage
         category = try? container.decode(CategoryResponse.self, forKey: .category)
-        status = (try? container.decode(Int.self, forKey: .status)) ?? 0
+        if let numericStatus = try? container.decode(Int.self, forKey: .status) {
+            status = numericStatus
+        } else if let namedStatus = try? container.decode(String.self, forKey: .status) {
+            switch namedStatus.uppercased() {
+            case "LIVE":        status = 1
+            case "ENDED", "FINISHED", "COMPLETED": status = 2
+            // SCHEDULED, PENDING veya bilinmeyen → planlandı (0)
+            default:            status = 0
+            }
+        } else {
+            status = 0
+        }
         date = try? container.decode(String.self, forKey: .date)
         details = try? container.decode([RoomDetailResponse].self, forKey: .details)
         createdAt = try? container.decode(String.self, forKey: .createdAt)

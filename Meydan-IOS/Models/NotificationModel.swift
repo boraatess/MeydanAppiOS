@@ -52,14 +52,15 @@ struct NotificationActionResponse: Decodable, Sendable {
 struct NotificationsListResponse: Decodable, Sendable {
     let status: String?
     let count: Int?
+    let unreadCount: Int?
+    let page: Int?
+    let limit: Int?
+    let totalPages: Int?
     let notifications: [NotificationResponse]
 
     private enum CodingKeys: String, CodingKey {
-        case status
-        case count
-        case notifications
-        case data
-        case results
+        case status, count, total, unreadCount, page, limit, totalPages
+        case notifications, data, results, items, list
     }
 
     init(from decoder: Decoder) throws {
@@ -67,44 +68,29 @@ struct NotificationsListResponse: Decodable, Sendable {
             status = nil
             count = list.count
             notifications = list
+            unreadCount = nil
+            page = nil
+            limit = nil
+            totalPages = nil
             return
         }
-
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        status = try? container.decode(String.self, forKey: .status)
-        count = try? container.decode(Int.self, forKey: .count)
-
-        if let items = try? container.decode([NotificationResponse].self, forKey: .notifications) {
-            notifications = items
-        } else if let items = try? container.decode([NotificationResponse].self, forKey: .data) {
-            notifications = items
-        } else if let items = try? container.decode([NotificationResponse].self, forKey: .results) {
-            notifications = items
-        } else if let nested = try? container.decode(NotificationsNestedResponse.self, forKey: .data) {
-            notifications = nested.notifications
-        } else if let nested = try? container.decode(NotificationsNestedResponse.self, forKey: .results) {
-            notifications = nested.notifications
-        } else {
-            notifications = []
+        let root = try decoder.container(keyedBy: CodingKeys.self)
+        status = try root.decodeIfPresent(String.self, forKey: .status)
+        let payload = (try? root.nestedContainer(keyedBy: CodingKeys.self, forKey: .data))
+            ?? (try? root.nestedContainer(keyedBy: CodingKeys.self, forKey: .results)) ?? root
+        count = try payload.decodeIfPresent(Int.self, forKey: .total)
+            ?? payload.decodeIfPresent(Int.self, forKey: .count)
+        unreadCount = try payload.decodeIfPresent(Int.self, forKey: .unreadCount)
+        page = try payload.decodeIfPresent(Int.self, forKey: .page)
+        limit = try payload.decodeIfPresent(Int.self, forKey: .limit)
+        totalPages = try payload.decodeIfPresent(Int.self, forKey: .totalPages)
+        for key in [CodingKeys.notifications, .items, .list, .data, .results] where payload.contains(key) {
+            notifications = try payload.decode([NotificationResponse].self, forKey: key)
+            return
         }
-    }
-}
-
-private struct NotificationsNestedResponse: Decodable, Sendable {
-    let notifications: [NotificationResponse]
-
-    private enum CodingKeys: String, CodingKey {
-        case notifications
-        case items
-        case list
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        notifications = (try? container.decode([NotificationResponse].self, forKey: .notifications))
-            ?? (try? container.decode([NotificationResponse].self, forKey: .items))
-            ?? (try? container.decode([NotificationResponse].self, forKey: .list))
-            ?? []
+        throw DecodingError.keyNotFound(CodingKeys.notifications, .init(
+            codingPath: payload.codingPath, debugDescription: "Notification list missing"
+        ))
     }
 }
 

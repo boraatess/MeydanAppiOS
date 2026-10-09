@@ -16,21 +16,25 @@ struct MessageActionMenuView: View {
                     .disabled(viewModel.isBanningUser)
                     Divider().background(Color.white.opacity(0.1))
                     MessageActionButton(iconName: "exclamationmark.circle", text: "Şikayet Et") {
-                        viewModel.reportMessage(viewModel.selectedMessage!)
+                        viewModel.reportMessage(message)
                     }
                     Divider().background(Color.white.opacity(0.1))
                     MessageActionButton(iconName: "shield", text: "Engelle") {
                         viewModel.dismissMessageActions()
+                        Task { await viewModel.blockUser(message) }
                     }
+                    .disabled(viewModel.isBlockingUser || message.isCurrentUser)
                 } else {
                     // Normal Kullanıcı Menüsü
                     MessageActionButton(iconName: "exclamationmark.circle", text: "Şikayet Et") {
-                        viewModel.reportMessage(viewModel.selectedMessage!)
+                        viewModel.reportMessage(message)
                     }
                     Divider().background(Color.white.opacity(0.1))
                     MessageActionButton(iconName: "shield", text: "Engelle") {
                         viewModel.dismissMessageActions()
+                        Task { await viewModel.blockUser(message) }
                     }
+                    .disabled(viewModel.isBlockingUser || message.isCurrentUser)
                 }
             }
             .frame(width: 220)

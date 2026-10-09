@@ -8,12 +8,37 @@
 import Foundation
 // MARK: - /user/me Response Models
 struct OtherUserResponse: Decodable, Sendable {
-    let status: String
+    let status: String?
     let user: MeUser
     let isFollowing: Bool?
     let isFavorite: Bool?
     let isBlocked: Bool?
     let shareUrl: String?
+    let isMe: Bool?
+    let isFollower: Bool?
+
+    private enum CodingKeys: String, CodingKey {
+        case status, user, data, isFollowing, isFavorite, isBlocked, shareUrl
+        case is_me, is_following, is_follower, is_blocked, is_favorited
+    }
+    init(from decoder: Decoder) throws {
+        let root = try decoder.container(keyedBy: CodingKeys.self)
+        status = try root.decodeIfPresent(String.self, forKey: .status)
+        let payload = root.contains(.data)
+            ? try root.nestedContainer(keyedBy: CodingKeys.self, forKey: .data) : root
+        user = try payload.decode(MeUser.self, forKey: .user)
+        let flags = try payload.nestedContainer(keyedBy: CodingKeys.self, forKey: .user)
+        isFollowing = try flags.decodeIfPresent(Bool.self, forKey: .is_following)
+            ?? root.decodeIfPresent(Bool.self, forKey: .isFollowing)
+        isFavorite = try flags.decodeIfPresent(Bool.self, forKey: .is_favorited)
+            ?? root.decodeIfPresent(Bool.self, forKey: .isFavorite)
+        isBlocked = try flags.decodeIfPresent(Bool.self, forKey: .is_blocked)
+            ?? root.decodeIfPresent(Bool.self, forKey: .isBlocked)
+        isMe = try flags.decodeIfPresent(Bool.self, forKey: .is_me)
+        isFollower = try flags.decodeIfPresent(Bool.self, forKey: .is_follower)
+        shareUrl = try payload.decodeIfPresent(String.self, forKey: .shareUrl)
+            ?? root.decodeIfPresent(String.self, forKey: .shareUrl)
+    }
 }
 
 struct OtherUser: Decodable, Sendable {

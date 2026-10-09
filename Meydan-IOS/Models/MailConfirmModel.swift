@@ -1,11 +1,14 @@
 struct ConfirmMailRequest: Encodable {
-    let userId: String
-    let code: String
+    let email: String
+    let code: Int
 }
 
 struct ConfirmMailResponse: Decodable {
-    let status: String
-    let message: String
+    let status: String?
+    let success: Bool?
+    let message: String?
+
+    var isSuccess: Bool { success ?? (status?.lowercased() == "ok") }
 }
 
 struct ResendConfirmMailRequest: Encodable {

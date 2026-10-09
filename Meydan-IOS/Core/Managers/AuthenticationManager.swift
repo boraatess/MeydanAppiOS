@@ -15,7 +15,7 @@ class AuthenticationManager: ObservableObject {
             if let token = try keychain.getString(tokenKey), !token.isEmpty {
                 isAuthenticated = true
                 // Sync token to TokenStorage so AuthService can attach Authorization header
-                TokenStorage.shared.token = token
+                // TokenStorage reads the same Keychain access token.
             }
         } catch {
             // Keychain read error can be ignored at startup
@@ -24,21 +24,17 @@ class AuthenticationManager: ObservableObject {
     }
     
     /// Başarılı giriş/kayıt sonrası token'ı Keychain'e kaydeder ve durumu günceller.
-    func login(token: String) {
-        do {
-            try keychain.set(token, key: tokenKey)
-            TokenStorage.shared.token = token
-            self.isAuthenticated = true
-            print("Token başarıyla Keychain'e kaydedildi.")
-        } catch let error {
-            print("Keychain'e kaydederken hata oluştu: \(error)")
-        }
+    func login(token: String, refreshToken: String? = nil) throws {
+        try TokenStorage.shared.save(accessToken: token, refreshToken: refreshToken)
+        self.isAuthenticated = true
     }
-    
+
     /// Token'ı Keychain'den siler ve çıkış yapmış durumuna geçer.
     func logout() {
         do {
             try keychain.remove(tokenKey)
+            BlockedUsersStore.shared.reset()
+            AppMemoryCache.shared.removeAll()
             TokenStorage.shared.clear()
             self.isAuthenticated = false
             print("Token başarıyla Keychain'den silindi.")

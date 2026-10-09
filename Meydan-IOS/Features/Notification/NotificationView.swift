@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct NotificationView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+
+    private func visible(_ items: [NotificationItem]) -> [NotificationItem] {
+        items.filter { blockedUsers.allows(userId: $0.actorUserId, username: $0.actorUsername) }
+    }
     @StateObject private var viewModel = NotificationViewModel()
     @State private var chatDestination: ChatDestination?
     @State private var navigationPath = NavigationPath()
@@ -16,12 +21,12 @@ struct NotificationView: View {
                     
                     header
 
-                    if viewModel.isLoading && viewModel.notifications.isEmpty {
+                    if viewModel.isLoading && visible(viewModel.notifications).isEmpty {
                         Spacer(minLength: 0)
                         ProgressView()
                             .tint(.white)
                         Spacer(minLength: 0)
-                    } else if let errorMessage = viewModel.errorMessage, viewModel.notifications.isEmpty {
+                    } else if let errorMessage = viewModel.errorMessage, visible(viewModel.notifications).isEmpty {
                         Spacer(minLength: 0)
                         VStack(spacing: 12) {
                             Text(errorMessage)
@@ -36,7 +41,7 @@ struct NotificationView: View {
                         }
                         .frame(maxWidth: .infinity)
                         Spacer(minLength: 0)
-                    } else if viewModel.notifications.isEmpty {
+                    } else if visible(viewModel.notifications).isEmpty {
                         Spacer(minLength: 0)
                         EmptyNotificationView()
                             .frame(maxWidth: .infinity)
@@ -138,19 +143,19 @@ struct NotificationView: View {
     private var notificationList: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 16) {
-                if !viewModel.last7DaysNotifications.isEmpty {
+                if !visible(viewModel.last7DaysNotifications).isEmpty {
                     sectionHeader("Son 7 gün")
-                    notificationSection(viewModel.last7DaysNotifications)
+                    notificationSection(visible(viewModel.last7DaysNotifications))
                 }
 
-                if !viewModel.last30DaysNotifications.isEmpty {
+                if !visible(viewModel.last30DaysNotifications).isEmpty {
                     sectionHeader("Son 30 gün")
-                    notificationSection(viewModel.last30DaysNotifications)
+                    notificationSection(visible(viewModel.last30DaysNotifications))
                 }
 
-                if !viewModel.olderNotifications.isEmpty {
+                if !visible(viewModel.olderNotifications).isEmpty {
                     sectionHeader("Daha eski")
-                    notificationSection(viewModel.olderNotifications)
+                    notificationSection(visible(viewModel.olderNotifications))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

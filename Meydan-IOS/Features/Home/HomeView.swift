@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct HomeView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    private var visibleRooms: [Room] {
+        viewModel.filteredRooms.filter { blockedUsers.allows(userId: $0.creatorUserId, username: $0.creatorUsername) }
+    }
+
     @StateObject private var viewModel: HomeViewModel
     @State private var showOptions = false
     @State private var showReportSheet = false
@@ -75,7 +80,7 @@ struct HomeView: View {
                             )
                         }
                     )
-                } else if let errorMessage = viewModel.errorMessage, viewModel.filteredRooms.isEmpty {
+                } else if let errorMessage = viewModel.errorMessage, visibleRooms.isEmpty {
                     HomeRoomsErrorView(message: errorMessage) {
                         Task {
                             await viewModel.fetchHomePageData(force: true)
@@ -86,7 +91,7 @@ struct HomeView: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         VStack(alignment: .leading, spacing: 16) {
                             VStack(alignment: .leading, spacing: 16) {
-                                ForEach(Array(viewModel.filteredRooms.enumerated()), id: \.element.id) { index, room in
+                                ForEach(Array(visibleRooms.enumerated()), id: \.element.id) { index, room in
                                     if index == 0 {
                                         AdMobNativeAdCardView(adUnitID: AdMobConfig.homeNativeAdUnitID)
                                             .padding(.horizontal, 20)
@@ -120,7 +125,7 @@ struct HomeView: View {
                                 }
                             }
                         }
-                        .padding(.bottom)
+                        .padding(.bottom, 48)
                     }
                     .pullToRefresh {
                         await viewModel.fetchHomePageData(force: true)

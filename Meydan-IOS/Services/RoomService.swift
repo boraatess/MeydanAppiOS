@@ -29,6 +29,7 @@ protocol RoomServiceProtocol: Sendable {
     func fetchExplore(page: Int, limit: Int) async throws -> RoomExploreResponse
     func createPoll(request: CreatePollRequest) async throws -> CreatePollResponse
     func votePoll(request: VotePollRequest) async throws -> VotePollResponse
+    func endPoll(roomId: String) async throws -> RoomActionResponse
     func fetchRoomShareURL(id: String) async throws -> ShareURLResponse
     func fetchRoomViewers(id: String) async throws -> RoomViewersResponse
 }
@@ -53,7 +54,7 @@ final class RoomService: RoomServiceProtocol {
     private init() {}
 
     func createRoom(request: CreateRoomRequest) async throws -> CreateRoomResponse {
-        let url = "\(baseURL)/rooms/create"
+        let url = "\(baseURL)/rooms"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
@@ -63,13 +64,13 @@ final class RoomService: RoomServiceProtocol {
     }
 
     func deleteRoom(id: String) async throws -> RoomActionResponse {
-        let url = "\(baseURL)/room/\(id)"
+        let url = "\(baseURL)/rooms/\(id)"
         return try await performRequest(url: url, method: .delete, parameters: Optional<EmptyParameters>.none)
     }
 
     func startRoom(id: String) async throws -> RoomStatusResponse {
-        let url = "\(baseURL)/rooms/start/\(id)"
-        return try await performRequest(url: url, method: .patch, parameters: Optional<EmptyParameters>.none)
+        let url = "\(baseURL)/rooms/\(id)/start"
+        return try await performRequest(url: url, method: .post, parameters: Optional<EmptyParameters>.none)
     }
 
     func checkRoomAccess(id: String) async throws -> RoomAccessResponse {
@@ -78,8 +79,8 @@ final class RoomService: RoomServiceProtocol {
     }
 
     func endRoom(id: String) async throws -> EndRoomResponse {
-        let url = "\(baseURL)/rooms/end/\(id)"
-        return try await performRequest(url: url, method: .patch, parameters: Optional<EmptyParameters>.none)
+        let url = "\(baseURL)/rooms/\(id)/end"
+        return try await performRequest(url: url, method: .post, parameters: Optional<EmptyParameters>.none)
     }
 
     func scheduleRoomClosure(id: String) async throws -> RoomActionResponse {
@@ -89,25 +90,25 @@ final class RoomService: RoomServiceProtocol {
     }
 
     func joinRoomViewers(id: String) async throws -> RoomActionResponse {
-        let url = "\(baseURL)/rooms/join-room-viewers"
+        let url = "\(baseURL)/rooms/viewers/join"
         let request = RoomViewersMutationRequest(roomId: id)
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
     func leaveRoomViewers(id: String) async throws -> RoomActionResponse {
-        let url = "\(baseURL)/rooms/leave-room-viewers"
+        let url = "\(baseURL)/rooms/viewers/leave"
         let request = RoomViewersMutationRequest(roomId: id)
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
     func fetchRooms() async throws -> RoomsResponse {
-        let url = "\(baseURL)/rooms"
+        let url = "\(baseURL)/rooms/home?page=1&limit=20"
         return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
     }
 
     func fetchHomeRooms() async throws -> [Room] {
         let response = try await fetchRooms()
-        let allApiRooms = response.results.followedRooms + response.results.interestRooms
+        let allApiRooms = response.rooms ?? (response.results.followedRooms + response.results.interestRooms)
 
         var uniqueRooms: [RoomResponse] = []
         var seenIds = Set<String>()
@@ -121,7 +122,7 @@ final class RoomService: RoomServiceProtocol {
     }
 
     func fetchRooms(forUserId userId: String) async throws -> UserRoomsResponse {
-        let url = "\(baseURL)/rooms/user/\(userId)"
+        let url = "\(baseURL)/rooms/user/\(userId)?page=1&limit=20"
         return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
     }
 
@@ -136,7 +137,7 @@ final class RoomService: RoomServiceProtocol {
     }
 
     func banUser(request: BanRoomUserRequest) async throws -> RoomActionResponse {
-        let url = "\(baseURL)/rooms/ban-user"
+        let url = "\(baseURL)/rooms/ban"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
@@ -146,23 +147,28 @@ final class RoomService: RoomServiceProtocol {
     }
 
     func notifyMention(request: RoomMentionNotificationRequest) async throws -> RoomActionResponse {
-        let url = "\(baseURL)/rooms/notify-mention"
+        let url = "\(baseURL)/rooms/mention"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
     func fetchExplore(page: Int = 1, limit: Int = 20) async throws -> RoomExploreResponse {
-        let url = "\(baseURL)/rooms/explore/me"
+        let url = "\(baseURL)/rooms/discover"
         let parameters = RoomExploreQuery(page: page, limit: limit)
         return try await performRequest(url: url, method: .get, parameters: parameters)
     }
 
     func createPoll(request: CreatePollRequest) async throws -> CreatePollResponse {
-        let url = "\(baseURL)/rooms/create-poll"
+        let url = "\(baseURL)/rooms/polls"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
+    func endPoll(roomId: String) async throws -> RoomActionResponse {
+        let url = "\(baseURL)/rooms/\(roomId)/polls/end"
+        return try await performRequest(url: url, method: .post, parameters: Optional<EmptyParameters>.none)
+    }
+
     func votePoll(request: VotePollRequest) async throws -> VotePollResponse {
-        let url = "\(baseURL)/rooms/vote-poll"
+        let url = "\(baseURL)/rooms/polls/vote"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
@@ -241,7 +247,7 @@ final class RoomService: RoomServiceProtocol {
         try await withCheckedThrowingContinuation { continuation in
             let request: DataRequest
             if method == .get {
-                request = AF.request(
+                request = APIClient.session.request(
                     url,
                     method: .get,
                     parameters: parameters,
@@ -249,7 +255,7 @@ final class RoomService: RoomServiceProtocol {
                     headers: buildHeaders()
                 )
             } else if let parameters {
-                request = AF.request(
+                request = APIClient.session.request(
                     url,
                     method: method,
                     parameters: parameters,
@@ -257,7 +263,7 @@ final class RoomService: RoomServiceProtocol {
                     headers: buildHeaders()
                 )
             } else {
-                request = AF.request(url, method: method, headers: buildHeaders())
+                request = APIClient.session.request(url, method: method, headers: buildHeaders())
             }
 
             print("request url : \(url)")

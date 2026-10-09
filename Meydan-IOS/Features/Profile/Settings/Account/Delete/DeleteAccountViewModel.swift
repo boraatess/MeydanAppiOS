@@ -29,9 +29,9 @@ class DeleteAccountViewModel: ObservableObject {
             let checkRequest = CheckPasswordRequest(password: password)
             let checkResponse = try await authService.checkPassword(request: checkRequest)
             
-            if checkResponse.isValid {
+            if checkResponse.isValid, let ticket = checkResponse.ticket, !ticket.isEmpty {
                 // 2. Hesabı sil
-                _ = try await authService.deleteAccount()
+                _ = try await authService.deleteAccount(ticket: ticket)
                 isLoading = false
                 step = 3 // Başarı adımı
                 return true

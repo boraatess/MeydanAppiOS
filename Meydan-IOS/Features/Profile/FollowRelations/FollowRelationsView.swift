@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct FollowRelationsView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    private var visibleUsers: [FollowUser] {
+        viewModel.users.filter { blockedUsers.allows(userId: $0.id, username: $0.username) }
+    }
+
     @StateObject var viewModel: FollowRelationsViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var selectedUserForOptions: FollowUser? = nil
@@ -66,7 +71,7 @@ struct FollowRelationsView: View {
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 12) {
-                                ForEach(viewModel.users) { user in
+                                ForEach(visibleUsers) { user in
                                     FollowUserRow(
                                         user: user,
                                         showsMenuButton: showsUserOptions,

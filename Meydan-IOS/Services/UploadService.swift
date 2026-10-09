@@ -23,7 +23,7 @@ class UploadService: UploadServiceProtocol {
     private let baseURL = AppConfig.apiBaseURL
 
     private func buildHeaders() -> HTTPHeaders {
-        var headers: HTTPHeaders = ["Content-Type": "application/json"]
+        var headers = HTTPHeaders()
         if let token = TokenStorage.shared.token, !token.isEmpty {
             headers.add(name: "Authorization", value: "Bearer \(token)")
         }
@@ -35,12 +35,13 @@ class UploadService: UploadServiceProtocol {
         let url = "\(baseURL)\(endpointPath)"
         
         let response: ImageUploadResponse = try await withCheckedThrowingContinuation { continuation in
-            AF.upload(
+            APIClient.session.upload(
                 multipartFormData: { multipartFormData in
+                    multipartFormData.append(Data(fileName.rawValue.utf8), withName: "type")
                     multipartFormData.append(
                         imageData,
-                        withName: fieldName,
-                        fileName: fileName.rawValue,
+                        withName: "file",
+                        fileName: "\(fileName.rawValue).jpg",
                         mimeType: mimeType
                     )
                 },

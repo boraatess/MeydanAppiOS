@@ -8,6 +8,10 @@ import SwiftUI
 
 
 struct FavoriteStreamersView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    private var visibleStreamers: [FavoriteStreamer] {
+        viewModel.streamers.filter { blockedUsers.allows(userId: $0.id, username: $0.username) }
+    }
     
     @Environment(\.dismiss) private var dismiss
     @State private var searchText = ""
@@ -70,21 +74,41 @@ struct FavoriteStreamersView: View {
         }
         .navigationBarHidden(true)
         .task {
-            await viewModel.fetchFavorites()
+            await reloadFavorites()
         }
         .refreshable {
-            await viewModel.fetchFavorites(force: true)
+            await reloadFavorites()
         }
+    }
+
+    private func reloadFavorites() async {
+        if !RuntimeEnvironment.isSwiftUIPreview && !blockedUsers.isReady {
+            await blockedUsers.refresh()
+        }
+        await viewModel.fetchFavorites(force: true)
     }
 
     @ViewBuilder
     private var content: some View {
-        if viewModel.isLoading && viewModel.streamers.isEmpty {
+        if !blockedUsers.isReady && !RuntimeEnvironment.isSwiftUIPreview {
+            Spacer()
+            if let message = blockedUsers.errorMessage {
+                Text(message)
+                    .foregroundColor(.grayLight)
+                    .multilineTextAlignment(.center)
+                Button("Tekrar Dene") {
+                    Task { await reloadFavorites() }
+                }
+            } else {
+                ProgressView().tint(.white)
+            }
+            Spacer()
+        } else if viewModel.isLoading && visibleStreamers.isEmpty {
             Spacer()
             ProgressView()
                 .tint(.white)
             Spacer()
-        } else if let errorMessage = viewModel.errorMessage, viewModel.streamers.isEmpty {
+        } else if let errorMessage = viewModel.errorMessage, visibleStreamers.isEmpty {
             Spacer()
             VStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill")
@@ -104,7 +128,7 @@ struct FavoriteStreamersView: View {
                 .foregroundColor(.white)
             }
             Spacer()
-        } else if viewModel.streamers.isEmpty {
+        } else if visibleStreamers.isEmpty {
             Spacer()
             Text("Henüz favori yayıncın yok.")
                 .font(.manrope(.medium, size: 14))
@@ -137,9 +161,9 @@ struct FavoriteStreamersView: View {
 
     private var filteredStreamers: [FavoriteStreamer] {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return viewModel.streamers }
+        guard !query.isEmpty else { return visibleStreamers }
 
-        return viewModel.streamers.filter { streamer in
+        return visibleStreamers.filter { streamer in
             streamer.name.localizedCaseInsensitiveContains(query)
                 || streamer.username.localizedCaseInsensitiveContains(query)
                 || (streamer.title?.localizedCaseInsensitiveContains(query) == true)

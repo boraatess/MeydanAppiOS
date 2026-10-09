@@ -8,24 +8,23 @@ struct RegisterRequest: Codable, Hashable {
     var birthday: String?
 }
 
-struct RegisterResponse: Codable {
-    let status: String?
-    let message: String?
-    let user: AuthUserMinimal?
-    let token: String?
-    let firebaseToken: String?
-    let error: String?
-    let emailVerified: Bool?
-}
+typealias RegisterResponse = LoginResponse
 
 struct LoginRequest: Codable {
     let identifier: String
     let password: String
+    var fcmToken: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case identifier, password
+        case fcmToken = "fcm_token"
+    }
 }
 
 struct LoginResponse: Decodable {
     let status: String?
     let token: String?
+    let refreshToken: String?
     let firebaseToken: String?
     let user: AuthUserMinimal?
     let message: String?
@@ -35,6 +34,7 @@ struct LoginResponse: Decodable {
     private enum CodingKeys: String, CodingKey {
         case status
         case token
+        case tokens
         case firebaseToken
         case accessToken
         case jwt
@@ -50,23 +50,26 @@ struct LoginResponse: Decodable {
         let nested = try? container.decode(LoginResponsePayload.self, forKey: .data)
 
         status = (try? container.decode(String.self, forKey: .status)) ?? nested?.status
-        token = (try? container.decode(String.self, forKey: .token))
+        let tokens = try? container.decode(AuthTokens.self, forKey: .tokens)
+        token = tokens?.accessToken ?? (try? container.decode(String.self, forKey: .token))
             ?? (try? container.decode(String.self, forKey: .accessToken))
             ?? (try? container.decode(String.self, forKey: .jwt))
             ?? nested?.token
+        refreshToken = tokens?.refreshToken ?? nested?.refreshToken
         firebaseToken = (try? container.decode(String.self, forKey: .firebaseToken))
             ?? nested?.firebaseToken
         user = (try? container.decode(AuthUserMinimal.self, forKey: .user)) ?? nested?.user
         message = (try? container.decode(String.self, forKey: .message)) ?? nested?.message
         error = try? container.decode(String.self, forKey: .error)
         emailVerified = (try? container.decode(Bool.self, forKey: .emailVerified))
-            ?? nested?.emailVerified
+            ?? nested?.emailVerified ?? user?.emailVerified
     }
 }
 
 private struct LoginResponsePayload: Decodable {
     let status: String?
     let token: String?
+    let refreshToken: String?
     let firebaseToken: String?
     let user: AuthUserMinimal?
     let message: String?
@@ -75,6 +78,7 @@ private struct LoginResponsePayload: Decodable {
     private enum CodingKeys: String, CodingKey {
         case status
         case token
+        case tokens
         case firebaseToken
         case accessToken
         case jwt
@@ -86,26 +90,58 @@ private struct LoginResponsePayload: Decodable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         status = try? container.decode(String.self, forKey: .status)
-        token = (try? container.decode(String.self, forKey: .token))
+        let tokens = try? container.decode(AuthTokens.self, forKey: .tokens)
+        token = tokens?.accessToken ?? (try? container.decode(String.self, forKey: .token))
             ?? (try? container.decode(String.self, forKey: .accessToken))
             ?? (try? container.decode(String.self, forKey: .jwt))
+        refreshToken = tokens?.refreshToken
         firebaseToken = try? container.decode(String.self, forKey: .firebaseToken)
         user = try? container.decode(AuthUserMinimal.self, forKey: .user)
         message = try? container.decode(String.self, forKey: .message)
-        emailVerified = try? container.decode(Bool.self, forKey: .emailVerified)
+        emailVerified = (try? container.decode(Bool.self, forKey: .emailVerified)) ?? user?.emailVerified
     }
 }
 
-// Minimal user sadece _id içeriyor
-struct AuthUserMinimal: Codable {
+private struct AuthTokens: Decodable {
+    let accessToken: String?
+    let refreshToken: String?
+    enum CodingKeys: String, CodingKey {
+        case accessToken = "access_token"
+        case refreshToken = "refresh_token"
+    }
+}
+
+struct AuthUserMinimal: Decodable {
+    let email: String?
     let id: String
-    enum CodingKeys: String, CodingKey { case id = "_id" }
+    let emailVerified: Bool?
+    let isOnboarded: Bool?
+    enum CodingKeys: String, CodingKey {
+        case email
+        case id, legacyID = "_id"
+        case emailVerified = "email_verified"
+        case isOnboarded = "is_onboarded"
+    }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        email = try container.decodeIfPresent(String.self, forKey: .email)
+        id = try container.decodeIfPresent(String.self, forKey: .id) ?? container.decode(String.self, forKey: .legacyID)
+        emailVerified = try container.decodeIfPresent(Bool.self, forKey: .emailVerified)
+        isOnboarded = try container.decodeIfPresent(Bool.self, forKey: .isOnboarded)
+    }
 }
 
 struct SocialLoginRequest: Codable {
     let idToken: String
     let provider: String
-    // let birthday: String
+    var fcmToken: String? = nil
+    var fullName: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case provider, fullName
+        case idToken = "id_token"
+        case fcmToken = "fcm_token"
+    }
 }
 
 struct ErrorResponse: Codable {
@@ -126,6 +162,7 @@ struct ResetPasswordRequest: Codable {
     let newPassword: String
 }
 struct VerifyResetCodeRequest: Codable {
+    let email: String
     let code: String
 }
 
@@ -143,11 +180,7 @@ struct VerifyResetCodeResponse: Codable {
 }
 
 struct UpdateBirthDateRequest: Codable {
-    let profile: BirthDateProfile
-
-    struct BirthDateProfile: Codable {
-        let birthDate: String
-    }
+    let birthday: String
 }
 struct UpdateProfileRequest: Encodable, Sendable {
     let username: String?
@@ -177,7 +210,7 @@ struct ImageUploadData: Decodable, Sendable {
 }
 
 struct DisableAccountRequest: Encodable, Sendable {
-    let password: String
+    let ticket: String
 }
 
 struct RequestEmailUpdateRequest: Encodable, Sendable {

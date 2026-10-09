@@ -1,0 +1,218 @@
+{
+  "source": "https://documenter.getpostman.com/view/37278401/2sBYHNYP6G",
+  "baseURL": "https://api-zdd5qvo6wa-uc.a.run.app/api/v1",
+  "routes": [
+    {
+      "method": "POST",
+      "path": "/auth/register"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/confirm-mail"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/resend-otp"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/refresh-token"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/social-login"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/forgot-password"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/verify-reset-code"
+    },
+    {
+      "method": "POST",
+      "path": "/auth/reset-password"
+    },
+    {
+      "method": "GET",
+      "path": "/user/me"
+    },
+    {
+      "method": "GET",
+      "path": "/user/profile/:id"
+    },
+    {
+      "method": "DELETE",
+      "path": "/user/delete-account"
+    },
+    {
+      "method": "POST",
+      "path": "/user/disable-account"
+    },
+    {
+      "method": "PATCH",
+      "path": "/user/update"
+    },
+    {
+      "method": "POST",
+      "path": "/user/check-password"
+    },
+    {
+      "method": "POST",
+      "path": "/user/set-password"
+    },
+    {
+      "method": "PUT",
+      "path": "/user/set-hobbies"
+    },
+    {
+      "method": "GET",
+      "path": "/hobbies/all"
+    },
+    {
+      "method": "POST",
+      "path": "/social/toggle-follow/:id"
+    },
+    {
+      "method": "DELETE",
+      "path": "/social/followers/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/social/network/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/block/:id"
+    },
+    {
+      "method": "DELETE",
+      "path": "/block/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/block"
+    },
+    {
+      "method": "GET",
+      "path": "/social/search"
+    },
+    {
+      "method": "POST",
+      "path": "/support"
+    },
+    {
+      "method": "POST",
+      "path": "/report"
+    },
+    {
+      "method": "POST",
+      "path": "/notifications/subscribe"
+    },
+    {
+      "method": "PATCH",
+      "path": "/notifications/mark-read"
+    },
+    {
+      "method": "GET",
+      "path": "/notifications"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms"
+    },
+    {
+      "method": "PUT",
+      "path": "/rooms/:id"
+    },
+    {
+      "method": "DELETE",
+      "path": "/rooms/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/:id/start"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/:id/end"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/viewers/join"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/viewers/leave"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/ban"
+    },
+    {
+      "method": "GET",
+      "path": "/rooms/home"
+    },
+    {
+      "method": "GET",
+      "path": "/rooms/discover"
+    },
+    {
+      "method": "GET",
+      "path": "/rooms/:id"
+    },
+    {
+      "method": "GET",
+      "path": "/rooms/user/:id"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/:id/reminder/toggle"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/polls"
+    },
+    {
+      "method": "GET",
+      "path": "/rooms/:id/poll"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/polls/vote"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/:id/polls/end"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/invite"
+    },
+    {
+      "method": "POST",
+      "path": "/rooms/mention"
+    },
+    {
+      "method": "POST",
+      "path": "/streamers/favorites/toggle"
+    },
+    {
+      "method": "GET",
+      "path": "/streamers/favorites"
+    },
+    {
+      "method": "GET",
+      "path": "/search"
+    },
+    {
+      "method": "POST",
+      "path": "/brand/upload"
+    }
+  ]
+}

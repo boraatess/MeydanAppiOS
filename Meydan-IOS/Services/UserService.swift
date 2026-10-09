@@ -65,44 +65,47 @@ class UserService: UserServiceProtocol {
     }
   
     func userFollow(with id: String) async throws -> Alamofire.Empty {
-        let url = "\(baseURL)/user/follow/\(id)"
+        let url = "\(baseURL)/social/toggle-follow/\(id)"
         return try await performRequest(url: url, method: .post)
     }
     
     func userUnfollow(with id: String) async throws -> Alamofire.Empty {
-        let url = "\(baseURL)/user/unfollow/\(id)"
+        let url = "\(baseURL)/social/toggle-follow/\(id)"
         return try await performRequest(url: url, method: .post)
     }
 
     func removeFollower(with id: String) async throws -> Alamofire.Empty {
-        let url = "\(baseURL)/user/remove-follower/\(id)"
-        return try await performRequest(url: url, method: .post)
+        let url = "\(baseURL)/social/followers/\(id)"
+        return try await performRequest(url: url, method: .delete)
     }
 
     func addFavoriteUser(with id: String) async throws -> Alamofire.Empty {
-        let url = "\(baseURL)/user/favorite-streamer/\(id)"
-        return try await performRequest(url: url, method: .post)
+        let url = "\(baseURL)/streamers/favorites/toggle"
+        let _: FavoriteToggleResponse = try await performRequest(url: url, method: .post, parameters: ["streamerId": id])
+        return .value
     }
 
     func removeFavoriteUser(with id: String) async throws -> Alamofire.Empty {
-        let url = "\(baseURL)/user/favorite-streamer/\(id)"
-        return try await performRequest(url: url, method: .post)
+        let url = "\(baseURL)/streamers/favorites/toggle"
+        let _: FavoriteToggleResponse = try await performRequest(url: url, method: .post, parameters: ["streamerId": id])
+        return .value
     }
 
     func blockUser(with id: String) async throws -> Alamofire.Empty {
-        do {
-            let url = "\(baseURL)/users/block"
-            return try await performRequest(url: url, method: .post, parameters: id)
-        } catch {
-            let fallbackURL = "\(baseURL)/user/block/\(id)"
-            return try await performRequest(url: fallbackURL, method: .post)
+        let requestToken = TokenStorage.shared.generation
+        let url = "\(baseURL)/block/\(id)"
+        let response: Empty = try await performRequest(url: url, method: .post)
+        AppMemoryCache.shared.removeValue(forKey: "otherUserProfile.\(id)")
+        if TokenStorage.shared.generation == requestToken {
+            BlockedUsersStore.shared.setBlocked(true, userId: id)
         }
+        return response
     }
 
     func fetchUserShareURL(username: String) async throws -> ShareURLResponse {
         let url = "\(baseURL)/user/share/\(username)"
         return try await withCheckedThrowingContinuation { continuation in
-            AF.request(url, method: .get, headers: buildHeaders())
+            APIClient.session.request(url, method: .get, headers: buildHeaders())
                 .validate()
                 .responseData { response in
                     print("DEBUG: [GET] \(url)")
@@ -130,27 +133,59 @@ class UserService: UserServiceProtocol {
     }
 
     func getUserNetwork(with id: String) async throws -> UserNetworkResponse {
-        let url = "\(baseURL)/user/\(id)/network"
-        return try await performRequest(url: url, method: .get)
+        let followers = try await fetchNetworkUsers(id: id, type: "followers")
+        let following = try await fetchNetworkUsers(id: id, type: "following")
+        return UserNetworkResponse(followers: followers, following: following)
     }
     
+    func fetchNetworkUsers(id: String, type: String) async throws -> [FavoriteStreamerResponse] {
+        var users: [FavoriteStreamerResponse] = []
+        var seen = Set<String>()
+        var page = 1
+        while true {
+            let url = "\(baseURL)/social/network/\(id)?type=\(type)&page=\(page)&limit=20"
+            let result: NetworkPageResponse = try await performRequest(url: url, method: .get)
+            let fresh = result.users.filter { seen.insert($0.id).inserted }
+            users.append(contentsOf: fresh)
+            if result.users.count < 20 { return users }
+            guard !fresh.isEmpty else {
+                throw NetworkError.serverError(message: "Takip listesi sayfaları yüklenemedi.")
+            }
+            page += 1
+        }
+    }
+
     func getMe() async throws -> MeResponse {
         let url = "\(baseURL)/user/me"
         return try await performRequest(url: url, method: .get)
     }
     
     func getBlockedUsers() async throws -> BlockedUsersResponse {
-        let url = "\(baseURL)/user/blocked-list"
-        return try await performRequest(url: url, method: .get)
+        var users: [BlockedUser] = []
+        var seen = Set<String>()
+        var page = 1
+        while true {
+            let url = "\(baseURL)/block?page=\(page)&limit=20"
+            let result: BlockedUsersResponse = try await performRequest(url: url, method: .get)
+            let fresh = result.blockedUsers.filter { seen.insert($0.id).inserted }
+            users.append(contentsOf: fresh)
+            if result.blockedUsers.count < 20 {
+                return BlockedUsersResponse(status: result.status, blockedUsers: users)
+            }
+            guard !fresh.isEmpty else {
+                throw NetworkError.serverError(message: "Engellenen kullanıcıların tümü yüklenemedi.")
+            }
+            page += 1
+        }
     }
 
     func getMyFavorites() async throws -> FavoriteStreamersResponse {
-        let url = "\(baseURL)/user/my-favorites"
+        let url = "\(baseURL)/streamers/favorites"
         return try await performRequest(url: url, method: .get)
     }
 
     func search(query: String) async throws -> UserSearchResponse {
-        let url = "\(baseURL)/user/search"
+        let url = "\(baseURL)/search?type=all&page=1&limit=20"
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return try await performQueryRequest(
             url: url,
@@ -159,85 +194,35 @@ class UserService: UserServiceProtocol {
     }
     
     func unblockUser(with id: String) async throws -> Empty {
-        do {
-            let url = "\(baseURL)/users/unblock"
-            return try await performRequest(url: url, method: .post, parameters: id)
-        } catch {
-            let fallbackURL = "\(baseURL)/user/unblock/\(id)"
-            return try await performRequest(url: fallbackURL, method: .post)
+        let requestToken = TokenStorage.shared.generation
+        let url = "\(baseURL)/block/\(id)"
+        let response: Empty = try await performRequest(url: url, method: .delete)
+        AppMemoryCache.shared.removeValue(forKey: "otherUserProfile.\(id)")
+        if TokenStorage.shared.generation == requestToken {
+            BlockedUsersStore.shared.setBlocked(false, userId: id)
         }
+        return response
     }
-    
+
     // MARK: - PROFİLE UPDATE SERVİCES-
     // MARK: - Update Birth Date
     func updateBirthDate(request: UpdateBirthDateRequest) async throws -> Empty {
-        let url = "\(baseURL)/user/me"
-        return try await performRequest(url: url, method: .put, parameters: request)
+        let url = "\(baseURL)/user/update"
+        return try await performRequest(url: url, method: .patch, parameters: request)
     }
     
     func updateProfile(request: UpdateProfileRequest) async throws -> Empty {
-        let url = "\(baseURL)/user/me"
-        return try await performRequest(url: url, method: .put, parameters: request)
+        let url = "\(baseURL)/user/update"
+        return try await performRequest(url: url, method: .patch, parameters: request)
     }
 
     func uploadProfileImage( imageData: Data, fileName: FileType, mimeType: String = "image/jpeg",
                              fieldName: String = "file", endpointPath: String = "/brand/upload" ) async throws -> String {
         
-        let url = "\(baseURL)\(endpointPath)"
-        
-        let response: ImageUploadResponse = try await withCheckedThrowingContinuation { continuation in
-            AF.upload(
-                multipartFormData: { multipartFormData in
-                    multipartFormData.append(
-                        imageData,
-                        withName: fieldName,
-                        fileName: fileName.rawValue,
-                        mimeType: mimeType
-                    )
-                },
-                to: url,
-                method: .post,
-                headers: buildHeaders()
-            )
-            .validate()
-            .responseDecodable(of: ImageUploadResponse.self) { response in
-                print("DEBUG: [POST] \(url)")
-                if let data = response.data, let body = String(data: data, encoding: .utf8) {
-                    print("DEBUG: Response Code: \(response.response?.statusCode ?? 0)")
-                    print("DEBUG: Response Body: \(body)")
-                }
-
-                switch response.result {
-                case .success(let decoded):
-                    continuation.resume(returning: decoded)
-                case .failure(let afError):
-                    print("ERROR: Upload failed with error: \(afError.localizedDescription)")
-                    if let data = response.data {
-                        if let arrayError = try? JSONDecoder().decode(ErrorArrayResponse.self, from: data),
-                           let first = arrayError.errors.first, !first.isEmpty {
-                            continuation.resume(throwing: NetworkError.serverError(message: first))
-                            return
-                        }
-
-                        if let errorResponse = try? JSONDecoder().decode(ErrorResponse.self, from: data) {
-                            let message = errorResponse.message ?? errorResponse.error ?? afError.localizedDescription
-                            continuation.resume(throwing: NetworkError.serverError(message: message))
-                        } else {
-                            let raw = String(data: data, encoding: .utf8) ?? afError.localizedDescription
-                            continuation.resume(throwing: NetworkError.serverError(message: raw))
-                        }
-                    } else {
-                        continuation.resume(throwing: NetworkError.serverError(message: afError.localizedDescription))
-                    }
-                }
-            }
-        }
-
-        guard let uploadedURL = response.uploadedURL, !uploadedURL.isEmpty else {
-            throw NetworkError.serverError(message: response.message ?? "Yuklenen gorselin URL bilgisi donmedi.")
-        }
-
-        return uploadedURL
+        return try await UploadService.shared.uploadImage(
+            imageData: imageData, fileName: fileName, mimeType: mimeType,
+            fieldName: "file", endpointPath: endpointPath
+        )
     }
 
     func checkPassword(request: CheckPasswordRequest) async throws -> CheckPasswordResponse {
@@ -247,7 +232,7 @@ class UserService: UserServiceProtocol {
 
     func setPassword(request: SetPasswordRequest) async throws -> Empty {
         let url = "\(baseURL)/user/set-password"
-        return try await performRequest(url: url, method: .put, parameters: request)
+        return try await performRequest(url: url, method: .post, parameters: request)
     }
 
     func updateEmail(request: UpdateEmailRequest) async throws -> Empty {
@@ -257,7 +242,7 @@ class UserService: UserServiceProtocol {
 
     func disableAccount(request: DisableAccountRequest) async throws -> Empty {
         let url = "\(baseURL)/user/disable-account"
-        return try await performRequest(url: url, method: .put, parameters: request)
+        return try await performRequest(url: url, method: .post, parameters: request)
     }
     
     
@@ -266,7 +251,7 @@ class UserService: UserServiceProtocol {
         parameters: P
     ) async throws -> T where T: Decodable & Sendable, P: Encodable & Sendable {
         try await withCheckedThrowingContinuation { continuation in
-            AF.request(
+            APIClient.session.request(
                 url,
                 method: .get,
                 parameters: parameters,
@@ -322,13 +307,13 @@ class UserService: UserServiceProtocol {
                 print("DEBUG: Request Body: \(body)")
             }
 
-            AF.request(url,
+            APIClient.session.request(url,
                        method: method,
                        parameters: parameters,
                        encoder: JSONParameterEncoder.default,
                        headers: buildHeaders())
             .validate()
-            .responseData { response in
+            .responseData(emptyResponseCodes: T.self == Empty.self ? [200, 201, 202, 204, 205] : [204, 205]) { response in
                 // Detailed Logging
                 if let data = response.data, let body = String(data: data, encoding: .utf8) {
                     print("DEBUG: Response Code: \(response.response?.statusCode ?? 0)")
@@ -338,6 +323,10 @@ class UserService: UserServiceProtocol {
                 switch response.result {
                 case .success(let data):
                     do {
+                        if T.self == Empty.self, let empty = Empty.value as? T {
+                            continuation.resume(returning: empty)
+                            return
+                        }
                         let decoded = try JSONDecoder().decode(T.self, from: data)
                         continuation.resume(returning: decoded)
                     } catch {
@@ -372,11 +361,11 @@ class UserService: UserServiceProtocol {
     // Overload for requests without a body (e.g., GET /user/me)
     private func performRequest<T>(url: String, method: HTTPMethod) async throws -> T where T: Decodable & Sendable {
         return try await withCheckedThrowingContinuation { continuation in
-            AF.request(url,
+            APIClient.session.request(url,
                        method: method,
                        headers: buildHeaders()) // Authorization header handled globally
             .validate()
-            .responseData { response in
+            .responseData(emptyResponseCodes: T.self == Empty.self ? [200, 201, 202, 204, 205] : [204, 205]) { response in
                 // Detailed Logging
                 print("DEBUG: [\(method.rawValue)] \(url)")
                 if let data = response.data, let body = String(data: data, encoding: .utf8) {
@@ -387,6 +376,10 @@ class UserService: UserServiceProtocol {
                 switch response.result {
                 case .success(let data):
                     do {
+                        if T.self == Empty.self, let empty = Empty.value as? T {
+                            continuation.resume(returning: empty)
+                            return
+                        }
                         let decoded = try JSONDecoder().decode(T.self, from: data)
                         continuation.resume(returning: decoded)
                     } catch {

@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct ParticipantsView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    private var visibleParticipants: [Participant] {
+        viewModel.participants.filter { blockedUsers.allows(userId: $0.userId, username: $0.username) }
+    }
+
     @ObservedObject var viewModel: ChatViewModel
     var onParticipantTap: (Participant) -> Void = { _ in }
 
@@ -51,7 +56,7 @@ struct ParticipantsView: View {
                         Spacer()
                     }
                     .padding(.horizontal, 24)
-                } else if viewModel.participants.isEmpty {
+                } else if visibleParticipants.isEmpty {
                     VStack {
                         Spacer()
                         Text("Henüz katılımcı yok.")
@@ -62,10 +67,11 @@ struct ParticipantsView: View {
                 } else {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 12) {
-                            ForEach(viewModel.participants) { participant in
+                            ForEach(visibleParticipants) { participant in
                                 ParticipantRow(participant: participant) {
                                     onParticipantTap(participant)
                                 }
+                                .disabled(!viewModel.canOpenParticipantProfile(participant))
                             }
                         }
                         .padding(.horizontal, 24)

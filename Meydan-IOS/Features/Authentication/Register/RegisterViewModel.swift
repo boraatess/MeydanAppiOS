@@ -140,22 +140,24 @@ class RegisterViewModel: ObservableObject {
             
             let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController)
             
-            // 1. Google Credential oluştur
-            let idToken = result.user.idToken?.tokenString ?? ""
-            let accessToken = result.user.accessToken.tokenString
-            
-            let credential = GoogleAuthProvider.credential(withIDToken: idToken, accessToken: accessToken)
-            
-            // 2. Firebase ile giriş yap
-            let authResult = try await Auth.auth().signIn(with: credential)
-            
-            // 3. Backend'in beklediği Firebase ID Token'ı al
-            let firebaseToken = try await authResult.user.getIDToken()
-            
-            print("firebase Token : \(firebaseToken)")
-            
-            
-            await sendSocialTokenToBackend(provider: "google", idToken: firebaseToken)
+            guard let googleIdToken = result.user.idToken?.tokenString, !googleIdToken.isEmpty else {
+                throw NetworkError.serverError(message: "Google ID Token alınamadı.")
+            }
+
+            // Firebase'e sign-in yap
+            let credential = GoogleAuthProvider.credential(
+                withIDToken: googleIdToken,
+                accessToken: result.user.accessToken.tokenString
+            )
+            let firebaseResult = try await Auth.auth().signIn(with: credential)
+
+            // Firebase ID token'ını al (backend Firebase Admin SDK ile doğruluyorsa bu çalışır)
+            let firebaseIdToken = try await firebaseResult.user.getIDToken(forcingRefresh: true)
+
+            #if DEBUG
+            print("DEBUG: [SOCIAL AUTH] provider=google, tokenSource=firebase")
+            #endif
+            await sendSocialTokenToBackend(provider: "google", idToken: firebaseIdToken)
             
         } catch {
             generalErrorMessage = "Google girişi başarısız: \(error.localizedDescription)"
@@ -175,7 +177,7 @@ class RegisterViewModel: ObservableObject {
                 throw NetworkError.serverError(message: "Apple ID Token alınamadı.")
             }
             
-            await sendSocialTokenToBackend(provider: "apple", idToken: token)
+            await sendSocialTokenToBackend(provider: "apple", idToken: token, fullName: appleResult?.fullName)
             
         } catch {
             generalErrorMessage = "Apple girişi başarısız: \(error.localizedDescription)"
@@ -195,7 +197,7 @@ class RegisterViewModel: ObservableObject {
                 isLoading = false
                 return
             }
-            await sendSocialTokenToBackend(provider: "apple", idToken: idToken)
+            await sendSocialTokenToBackend(provider: "apple", idToken: idToken, fullName: credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) })
         case .failure(let error):
             if let authError = error as? ASAuthorizationError, authError.code == .canceled {
                 // Kullanıcı iptal etti, UI'da hata gösterme
@@ -206,15 +208,15 @@ class RegisterViewModel: ObservableObject {
         }
     }
     
-    private func sendSocialTokenToBackend(provider: String, idToken: String) async {
+    private func sendSocialTokenToBackend(provider: String, idToken: String, fullName: String? = nil) async {
         let backendProvider = provider.trimmingCharacters(in: .whitespacesAndNewlines)
         
-        let request = SocialLoginRequest(idToken: idToken, provider: backendProvider )
+        let request = SocialLoginRequest(idToken: idToken, provider: backendProvider, fullName: fullName)
         do {
             let response = try await authService.socialLogin(request: request)
             if let token = response.token {
                 try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken)
-                authManager.login(token: token)
+                try authManager.login(token: token, refreshToken: response.refreshToken)
                 isLoggedIn = true
                 do {
                     let me = try await AuthService().getMe()

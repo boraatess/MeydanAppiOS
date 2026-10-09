@@ -1,5 +1,9 @@
 import SwiftUI
 
+enum BroadcastCardLayout {
+    static let height: CGFloat = 280
+}
+
 enum BroadcastCardType {
     case scheduled(ScheduledBroadcast)
     case past(PastBroadcast)
@@ -132,7 +136,7 @@ struct BroadcastCardView: View {
             }
         }
         .frame(maxWidth: width == nil ? .infinity : nil)
-        .frame(width: width, height: 280) // Yeni dizaynda Date Box olduğu için biraz daha yüksek (280)
+        .frame(width: width, height: BroadcastCardLayout.height)
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
     }
@@ -205,25 +209,27 @@ struct BroadcastCardView: View {
             .foregroundColor(.grayLight)
     }
 
-    @ViewBuilder
     private var coverImageView: some View {
-        if let url = URL(string: coverImage), url.scheme != nil {
-            AsyncImage(url: url) { phase in
-                switch phase {
-                case .success(let image):
-                    image
-                        .resizable()
-                        .scaledToFill()
-                case .failure:
-                    placeholderCoverImage
-                case .empty:
-                    placeholderCoverImage
-                @unknown default:
-                    placeholderCoverImage
+        GeometryReader { geometry in
+            Group {
+                if let url = URL(string: coverImage), url.scheme != nil {
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image):
+                            image.resizable().scaledToFill()
+                        case .failure, .empty:
+                            placeholderCoverImage
+                        @unknown default:
+                            placeholderCoverImage
+                        }
+                    }
+                } else {
+                    fallbackCoverImage
                 }
             }
-        } else {
-            fallbackCoverImage
+            // Image loading and navigation transitions must not change the card's width.
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
         }
     }
 

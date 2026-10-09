@@ -66,8 +66,9 @@ struct ChatRoomOptionsMenuView: View {
                             }
                         }
                     }
-                    OptionsRow(iconName: "ci_chat-circle-close", text: "Odayı Sonlandır") {
+                    OptionsRow(iconName: "ci_chat-circle-close", text: "Yayını Sonlandır") {
                         closeMenuThen {
+                            viewModel.isExplicitEndRequested = true
                             viewModel.showExitConfirmation = true
                         }
                     }

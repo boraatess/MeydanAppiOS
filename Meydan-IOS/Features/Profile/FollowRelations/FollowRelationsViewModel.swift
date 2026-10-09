@@ -74,6 +74,7 @@ final class FollowRelationsViewModel: ObservableObject {
     func block(_ user: FollowUser) async {
         await performUserAction {
             _ = try await self.userService.blockUser(with: user.id)
+            BlockedUsersStore.shared.setBlocked(true, userId: user.id, username: user.username)
             self.users.removeAll { $0.id == user.id }
         }
     }

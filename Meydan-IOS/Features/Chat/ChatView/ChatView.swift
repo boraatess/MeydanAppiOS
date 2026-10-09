@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct ChatView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    private var visibleMessages: [Message] {
+        viewModel.messages.filter { blockedUsers.allows(userId: $0.senderId, username: $0.resolvedUsername) }
+    }
+
     @StateObject private var viewModel: ChatViewModel
     @StateObject private var interstitialAdManager = ChatInterstitialAdManager()
     
@@ -94,6 +99,13 @@ struct ChatView: View {
             }
             .navigationBarHidden(true)
         }
+        .onChange(of: blockedUsers.filter) { _ in
+            viewModel.handleTextChange(viewModel.currentMessageText)
+            if let message = viewModel.selectedMessage,
+               !blockedUsers.allows(userId: message.senderId, username: message.resolvedUsername) {
+                viewModel.dismissMessageActions()
+            }
+        }
         .overlay(menuOverlay)
         .alert("Odaya katılınamadı", isPresented: Binding(
             get: { viewModel.joinRoomError != nil },
@@ -167,6 +179,7 @@ struct ChatView: View {
                                 InviteView(viewModel: viewModel)
                             } else if viewModel.showParticipantsSheet {
                                 ParticipantsView(viewModel: viewModel) { participant in
+                                    guard viewModel.canOpenParticipantProfile(participant) else { return }
                                     isPresentingParticipantProfile = true
                                     withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                                         viewModel.showParticipantsSheet = false
@@ -239,7 +252,7 @@ struct ChatView: View {
                 }
             }
 
-            if viewModel.isCurrentUserRoomOwner {
+            if viewModel.isCurrentUserRoomOwner && !viewModel.isExplicitEndRequested {
                 VStack(spacing: 24) {
                     Text("Sohbetten çıktığınızda 5 dk\niçinde sohbet odası\nsonlandırılacak!")
                         .font(.manrope(.bold, size: 18))
@@ -523,8 +536,8 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 6) {
-                    ForEach(Array(viewModel.messages.enumerated()), id: \.element.id) { index, message in
-                        let previousMessage = index > 0 ? viewModel.messages[index - 1] : nil
+                    ForEach(Array(visibleMessages.enumerated()), id: \.element.id) { index, message in
+                        let previousMessage = index > 0 ? visibleMessages[index - 1] : nil
                         let isGroupedWithPrevious = previousMessage.map { isSameMessageGroup(current: message, previous: $0) } ?? false
 
                         MessageBubble(
@@ -546,7 +559,7 @@ struct ChatView: View {
                     self.selectedMessageFrame = newFrame
                 }
             }
-            .onChange(of: viewModel.messages) { newMessages in
+            .onChange(of: visibleMessages) { newMessages in
                 if let lastMessage = newMessages.last {
                     withAnimation(.spring()) {
                         proxy.scrollTo(lastMessage.id, anchor: .bottom)
@@ -637,7 +650,7 @@ struct ChatView: View {
             
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(viewModel.filteredUsers, id: \.self) { username in
+                    ForEach(viewModel.filteredUsers.filter { blockedUsers.allows(userId: nil, username: $0) }, id: \.self) { username in
                         Button(action: {
                             viewModel.selectMention(username: username)
                         }) {

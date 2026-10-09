@@ -66,7 +66,7 @@ class CreateRoomViewModel: ObservableObject {
         
     }
 
-    func createRoom(title: String, date: Date, categoryName: String, selectedImage: UIImage?) async -> Bool {
+    func createRoom(title: String, date: Date, categoryName: String, selectedImage: UIImage?, portraitImage: UIImage? = nil) async -> Bool {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !trimmedTitle.isEmpty else {
@@ -90,11 +90,13 @@ class CreateRoomViewModel: ObservableObject {
 
         do {
             let uploadedImageURL = try await uploadImageIfNeeded(selectedImage)
+            let coverURL = try await uploadImageIfNeeded(portraitImage) ?? uploadedImageURL ?? ""
             let request = CreateRoomRequest(
                 title: trimmedTitle,
                 category: categoryId,
                 date: Self.iso8601Formatter.string(from: date),
-                image: uploadedImageURL ?? ""
+                coverImage: coverURL,
+                croppedCoverImage: uploadedImageURL ?? ""
             )
 
             let response = try await roomService.createRoom(request: request)
@@ -113,7 +115,8 @@ class CreateRoomViewModel: ObservableObject {
         date: Date,
         categoryName: String,
         selectedImage: UIImage?,
-        existingImageURL: String?
+        existingImageURL: String?,
+        portraitImage: UIImage? = nil
     ) async -> Bool {
         let roomId = id.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -145,11 +148,23 @@ class CreateRoomViewModel: ObservableObject {
         do {
             let uploadedImageURL = try await uploadImageIfNeeded(selectedImage)
             let finalImageURL = uploadedImageURL ?? existingImageURL ?? ""
+            let coverURL: String
+            if let portraitImage {
+                coverURL = try await uploadImageIfNeeded(portraitImage) ?? ""
+            } else if selectedImage != nil {
+                coverURL = finalImageURL
+            } else if existingImageURL != nil {
+                let existingRoom = try await roomService.fetchRoom(id: roomId)
+                coverURL = existingRoom.coverImage ?? finalImageURL
+            } else {
+                coverURL = ""
+            }
             let request = UpdateRoomRequest(
                 title: trimmedTitle,
                 category: categoryId,
                 date: Self.iso8601Formatter.string(from: date),
-                image: finalImageURL
+                coverImage: coverURL,
+                croppedCoverImage: finalImageURL
             )
 
             let response = try await roomService.updateRoom(id: roomId, request: request)
@@ -215,7 +230,7 @@ class CreateRoomViewModel: ObservableObject {
             imageData: imageData,
             fileName: .room,
             mimeType: "image/jpeg",
-            fieldName: "image",
+            fieldName: "file",
             endpointPath: "/brand/upload"
         )
     }

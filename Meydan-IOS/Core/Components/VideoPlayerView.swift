@@ -18,7 +18,17 @@ struct VideoPlayerView: UIViewRepresentable {
             return view
         }
         
+        // Splash is decorative: let other apps keep playing their audio.
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default)
+        } catch {
+            print("DEBUG: Splash audio session could not be configured: \(error.localizedDescription)")
+            DispatchQueue.main.async { onComplete?() }
+            return view
+        }
+
         let player = AVPlayer(url: URL(fileURLWithPath: path))
+        player.isMuted = true
         let playerLayer = AVPlayerLayer(player: player)
         playerLayer.videoGravity = .resizeAspectFill
         
@@ -28,6 +38,14 @@ struct VideoPlayerView: UIViewRepresentable {
         player.play()
         
         return view
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: ()) {
+        guard let container = uiView as? VideoContainerView else { return }
+        container.onComplete = nil
+        container.player?.pause()
+        container.player?.replaceCurrentItem(with: nil)
+        container.player = nil
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
@@ -58,9 +76,11 @@ class VideoContainerView: UIView {
     }
     
     @objc func playerDidFinishPlaying(note: NSNotification) {
-        DispatchQueue.main.async {
-            self.onComplete?()
-        }
+        guard let item = note.object as? AVPlayerItem, item === player?.currentItem else { return }
+        player?.pause()
+        let completion = onComplete
+        onComplete = nil
+        DispatchQueue.main.async { completion?() }
     }
     
     func updateLayerFrame() {

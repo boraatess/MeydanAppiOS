@@ -18,6 +18,8 @@ final class OtherUserProfileViewModel: ObservableObject {
     @Published private(set) var isFavorite = false
     @Published private(set) var isBlocked = false
     @Published private(set) var isLoading = false
+    @Published private(set) var isLoadingBroadcasts = false
+    @Published private(set) var broadcastsErrorMessage: String?
     @Published private(set) var isProfileReady = false
     @Published private(set) var isFollowRequestInProgress = false
     @Published private(set) var isFavoriteRequestInProgress = false
@@ -91,7 +93,6 @@ final class OtherUserProfileViewModel: ObservableObject {
         errorMessage = nil
         defer { isLoading = false }
 
-        fetchBroadcasts()
         
         
         do {
@@ -107,7 +108,12 @@ final class OtherUserProfileViewModel: ObservableObject {
             apply(response.user)
             isFollowing = response.isFollowing ?? false
             isFavorite = response.isFavorite ?? false
-            isBlocked = response.isBlocked ?? false
+            if let blocked = response.isBlocked {
+                isBlocked = blocked
+            } else {
+                let blockedUsers = try await userService.getBlockedUsers()
+                isBlocked = blockedUsers.blockedUsers.contains { $0.id == userId }
+            }
 
             if response.isFollowing == nil,
                let currentUserResponse = try? await userService.getMe(),
@@ -121,12 +127,11 @@ final class OtherUserProfileViewModel: ObservableObject {
 
             if isBlocked {
                 clearBroadcasts()
+                broadcastsErrorMessage = nil
+                cacheCurrentData()
             } else {
-                let roomsResponse = try await roomService.fetchRooms(forUserId: userId)
-                apply(roomsResponse.rooms)
+                await reloadBroadcasts()
             }
-
-            cacheCurrentData()
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -161,6 +166,9 @@ final class OtherUserProfileViewModel: ObservableObject {
         errorMessage = nil
         defer { isFavoriteRequestInProgress = false }
 
+        let action = isFavorite ? "REMOVE" : "ADD"
+        print("DEBUG: [FAVORITE TOGGLE] action=\(action), targetUserId=\(userId), currentState=\(isFavorite ? "favorited" : "not_favorited")")
+
         do {
             if isFavorite {
                 _ = try await userService.removeFavoriteUser(with: userId)
@@ -169,9 +177,11 @@ final class OtherUserProfileViewModel: ObservableObject {
             }
 
             isFavorite.toggle()
+            print("DEBUG: [FAVORITE TOGGLE] success, newState=\(isFavorite ? "favorited" : "not_favorited")")
             AppMemoryCache.shared.removeValue(forKey: "favorites.streamers")
             cacheCurrentData()
         } catch {
+            print("DEBUG: [FAVORITE TOGGLE] failed, action=\(action), userId=\(userId), error=\(error.localizedDescription)")
             errorMessage = error.localizedDescription
         }
     }
@@ -211,6 +221,7 @@ final class OtherUserProfileViewModel: ObservableObject {
 
         do {
             _ = try await userService.blockUser(with: userId)
+            BlockedUsersStore.shared.setBlocked(true, userId: userId, username: userProfile.username)
             isBlocked = true
             isFollowing = false
             clearBroadcasts()
@@ -234,15 +245,28 @@ final class OtherUserProfileViewModel: ObservableObject {
             _ = try await userService.unblockUser(with: userId)
             isBlocked = false
             AppMemoryCache.shared.removeValue(forKey: cacheKey)
-            let roomsResponse = try? await roomService.fetchRooms(forUserId: userId)
-            if let rooms = roomsResponse?.rooms {
-                apply(rooms)
-            }
-            cacheCurrentData()
+            await reloadBroadcasts()
             return true
         } catch {
             errorMessage = error.localizedDescription
             return false
+        }
+    }
+
+    func reloadBroadcasts() async {
+        guard !userId.isEmpty, !isBlocked, !isLoadingBroadcasts else { return }
+        isLoadingBroadcasts = true
+        broadcastsErrorMessage = nil
+        defer { isLoadingBroadcasts = false }
+        do {
+            let response = try await roomService.fetchRooms(forUserId: userId)
+            guard !isBlocked else { return }
+            apply(response.rooms)
+            cacheCurrentData()
+        } catch {
+            guard !isBlocked else { return }
+            broadcastsErrorMessage = "Yayınlar yüklenemedi. \(error.localizedDescription)"
+            AppMemoryCache.shared.removeValue(forKey: cacheKey)
         }
     }
 
@@ -272,8 +296,8 @@ final class OtherUserProfileViewModel: ObservableObject {
             username: Self.formattedUsername(user.username ?? userProfile.username),
             bio: user.profile?.bio ?? "Henüz biyografi eklenmemiş.",
             streamCount: userProfile.streamCount,
-            followersCount: user.profile?.followers?.count ?? 0,
-            followingCount: user.profile?.following?.count ?? 0,
+            followersCount: user.followersCount ?? user.profile?.followers?.count ?? 0,
+            followingCount: user.followingCount ?? user.profile?.following?.count ?? 0,
             profileImageURL: user.profile?.avatar ?? "",
             email: user.email ?? ""
         )

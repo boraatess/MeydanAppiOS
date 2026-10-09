@@ -40,6 +40,7 @@ class VerificationCodeViewModel: ObservableObject {
     }
 
     func checkVerificationStatus() async {
+        guard !isLoading, !verificationSucceeded, !timerExpired else { return }
         isLoading = true
         errorMessage = nil
 
@@ -53,7 +54,7 @@ class VerificationCodeViewModel: ObservableObject {
             switch mode {
             case .resetPassword:
                 // Kod doğrulanır ve geçici resetToken alınır, sonra ResetPassword ekranına geçilir
-                let request = VerifyResetCodeRequest(code: code)
+                let request = VerifyResetCodeRequest(email: email, code: code)
                 let response = try await authService.verifyResetCode(request: request)
                 self.isLoading = false
                 if response.isSuccess, let token = response.resetToken, !token.isEmpty {
@@ -62,15 +63,15 @@ class VerificationCodeViewModel: ObservableObject {
                     self.errorMessage = response.message ?? "Kod hatalı veya süresi dolmuş."
                 }
             case .activateAccount:
-                guard let userId = userId else {
+                guard !email.isEmpty, let numericCode = Int(code) else {
                     isLoading = false
                     errorMessage = "Kullanıcı bilgisi eksik. Lütfen tekrar deneyin."
                     return
                 }
-                let request = ConfirmMailRequest(userId: userId, code: code)
+                let request = ConfirmMailRequest(email: email, code: numericCode)
                 let response = try await authService.confirmMail(request: request)
                 self.isLoading = false
-                if response.status.lowercased() == "ok" {
+                if response.isSuccess {
                     self.verificationSucceeded = true
                     self.authFlowState.navigate(to: .activationSuccess(email: self.email))
                 } else {
@@ -92,9 +93,14 @@ class VerificationCodeViewModel: ObservableObject {
     }
     
     func resendLink() {
+        guard !isLoading else { return }
+        guard !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            errorMessage = "E-posta adresi bulunamadı. Lütfen tekrar giriş yapın."
+            return
+        }
+        isLoading = true
+        errorMessage = nil
         Task {
-            isLoading = true
-            errorMessage = nil
             do {
                 switch mode {
                 case .resetPassword:
@@ -110,6 +116,7 @@ class VerificationCodeViewModel: ObservableObject {
 
                 // Sayaç ve UI’ı sıfırla
                 code = ""
+                timerExpired = false
                 timeRemaining = totalTime
                 progress = 1.0
                 startTimer()

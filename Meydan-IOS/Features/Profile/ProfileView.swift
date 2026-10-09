@@ -12,38 +12,55 @@ struct ProfileView: View {
     
     var body: some View {
         NavigationStack(path: $path) {
-            GeometryReader { geometry in
-                let safeWidth = geometry.size.width.isFinite ? max(geometry.size.width, 0) : 0
-                let horizontalPadding = min(max(safeWidth * 0.045, 16), 24)
-                let contentMaxWidth = min(max(safeWidth - (horizontalPadding * 2), 0), 560)
-
-                VStack(spacing: 8) {
-                    VStack(spacing: 16) {
-                        if let user = viewModel.userProfile {
-                            ProfileHeaderSection(user: user, onShareTapped: {
-                                viewModel.fetchShareURL(username: user.username)
-                            })
-
-                            Divider()
-                                .background(Color.grayDark)
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    Text("Profil")
+                        .font(.manrope(.bold, size: 20))
+                    Spacer()
+                    if let user = viewModel.userProfile {
+                        Button {
+                            viewModel.fetchShareURL(username: user.username)
+                        } label: {
+                            Image("share")
+                                .resizable()
+                                .renderingMode(.template)
+                                .scaledToFit()
+                                .frame(width: 24, height: 24)
+                                .frame(width: 44, height: 44)
                         }
-
-                        BroadcastSectionTitle()
+                        .accessibilityLabel("Profili paylaş")
+                        NavigationLink(value: ProfileNavigation.settings(user: user)) {
+                            Image("Setting")
+                                .resizable()
+                                .renderingMode(.template)
+                                .scaledToFit()
+                                .frame(width: 24, height: 24)
+                                .frame(width: 44, height: 44)
+                        }
+                        .accessibilityLabel("Ayarlar")
                     }
-                    .padding(.top, 16)
-                    .padding(.bottom, 14)
-                    .padding(.horizontal, 8)
-                    
-                    ScrollView(showsIndicators: false) {
-                        VStack(spacing: 10) {
-                            if viewModel.scheduledBroadcasts.isEmpty {
-                                VStack {
-                                    Spacer(minLength: 100)
-                                    EmptyProfileBroadcastStateView()
-                                    Spacer(minLength: 100)
-                                }
+                }
+                .foregroundColor(.white)
+                .buttonStyle(.plain)
+                .frame(height: 44)
+                .padding(.leading, 32)
+                .padding(.trailing, 20)
+                .padding(.top, 16)
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 24) {
+                        if let user = viewModel.userProfile {
+                            ProfileHeaderSection(user: user)
+                            .padding(.horizontal, 12)
+                            .padding(.top, 16)
+                        }
+                        BroadcastSectionTitle()
+                        if viewModel.scheduledBroadcasts.isEmpty {
+                            EmptyProfileBroadcastStateView()
                                 .frame(maxWidth: .infinity)
-                            } else {
+                                .padding(.vertical, 100)
+                        } else {
+                            LazyVStack(spacing: 12) {
                                 ForEach(viewModel.scheduledBroadcasts) { broadcast in
                                     BroadcastCardView(broadcast: .scheduled(broadcast)) {
                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
@@ -51,19 +68,16 @@ struct ProfileView: View {
                                             optionsPopupVisibleForID = broadcast.id
                                         }
                                     }
-                                    .padding(.horizontal, 4)
                                 }
                             }
                         }
-                        .padding(.bottom)
                     }
-                    .pullToRefresh {
-                        await viewModel.fetchData(force: true)
-                    }
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 48)
                 }
-                .frame(maxWidth: contentMaxWidth, maxHeight: .infinity, alignment: .top)
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .pullToRefresh {
+                    await viewModel.fetchData(force: true)
+                }
             }
             .background(Color.black.ignoresSafeArea(edges: .bottom))
             .blur(radius: optionsPopupVisibleForID != nil ? 2 : 0)
@@ -226,7 +240,6 @@ private enum BroadcastOptionsKind: Equatable {
 // MARK: - Header Section
 private struct ProfileHeaderSection: View {
     let user: UserProfile
-    let onShareTapped: () -> Void
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -273,23 +286,7 @@ private struct ProfileHeaderSection: View {
                         
                         Spacer()
                         
-                        HStack(spacing: 12) {
-                            // Profili Paylaş: /user/share/{username}
-                            Button(action: onShareTapped) {
-                                Image("share")
-                                    .font(.system(size: 20))
-                                    .foregroundColor(.white)
-                            }
-                            
-                            NavigationLink(value: ProfileNavigation.settings(user: user)) {
-                                Image("Setting")
-                                    .resizable()
-                                    .renderingMode(.template)
-                                    .frame(width: 24, height: 24)
-                                    .foregroundColor(.white)
-                            }
-                        }
-                        .fixedSize()
+
                     }
                     
                     // Stats

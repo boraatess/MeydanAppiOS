@@ -66,7 +66,8 @@ class LoginViewModel: ObservableObject {
             
             // Email doğrulama kontrolü
             if let isVerified = response.emailVerified, isVerified == false {
-                authFlowState.navigate(to: .activationOTP(email: resolvedEmail()))
+                if let token = response.token, !token.isEmpty { try TokenStorage.shared.save(accessToken: token, refreshToken: response.refreshToken) }
+                navigateToMailVerification(email: response.user?.email)
                 isLoading = false
                 return
             }
@@ -79,7 +80,7 @@ class LoginViewModel: ObservableObject {
                 
                 // Email doğrulanmamış mesajı yakala ve OTP ekranına yönlendir
                 if lowerMessage.contains("verify") || lowerMessage.contains("aktivasyon") || lowerMessage.contains("doğrula") {
-                    authFlowState.navigate(to: .activationOTP(email: resolvedEmail()))
+                    navigateToMailVerification()
                 } else if lowerMessage.contains("password") || lowerMessage.contains("parola") || lowerMessage.contains("şifre") {
                     passwordError = message
                 } else if lowerMessage.contains("user") || lowerMessage.contains("kullanıcı") || lowerMessage.contains("email") {
@@ -110,22 +111,24 @@ class LoginViewModel: ObservableObject {
             
             let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: rootViewController)
             
-            // 1. Google Credential oluştur
-            let idToken = result.user.idToken?.tokenString ?? ""
-            let accessToken = result.user.accessToken.tokenString
-            
-            let credential = GoogleAuthProvider.credential(withIDToken: idToken, accessToken: accessToken)
-            
-            // 2. Firebase ile giriş yap
-            let authResult = try await Auth.auth().signIn(with: credential)
-            
-            // 3. Backend'in beklediği Firebase ID Token'ı al
-            let firebaseToken = try await authResult.user.getIDToken()
-            
-            print("firebase Token : \(firebaseToken)")
-            
-            
-            await sendSocialTokenToBackend(provider: "google", idToken: firebaseToken)
+            guard let googleIdToken = result.user.idToken?.tokenString, !googleIdToken.isEmpty else {
+                throw NetworkError.serverError(message: "Google ID Token alınamadı.")
+            }
+
+            // Firebase'e sign-in yap
+            let credential = GoogleAuthProvider.credential(
+                withIDToken: googleIdToken,
+                accessToken: result.user.accessToken.tokenString
+            )
+            let firebaseResult = try await Auth.auth().signIn(with: credential)
+
+            // Firebase ID token'ını al (backend Firebase Admin SDK ile doğruluyorsa bu çalışır)
+            let firebaseIdToken = try await firebaseResult.user.getIDToken(forcingRefresh: true)
+
+            #if DEBUG
+            print("DEBUG: [SOCIAL AUTH] provider=google, tokenSource=firebase")
+            #endif
+            await sendSocialTokenToBackend(provider: "google", idToken: firebaseIdToken)
             
         } catch {
             generalErrorMessage = "Google girişi başarısız: \(error.localizedDescription)"
@@ -141,7 +144,7 @@ class LoginViewModel: ObservableObject {
         
         do {
             if let appleResult = try await appleSignInCoordinator?.signIn() {
-                await sendSocialTokenToBackend(provider: "apple", idToken: appleResult.token)
+                await sendSocialTokenToBackend(provider: "apple", idToken: appleResult.token, fullName: appleResult.fullName)
             } else {
                 isLoading = false
             }
@@ -163,7 +166,7 @@ class LoginViewModel: ObservableObject {
                 isLoading = false
                 return
             }
-            await sendSocialTokenToBackend(provider: "apple", idToken: idToken)
+            await sendSocialTokenToBackend(provider: "apple", idToken: idToken, fullName: credential.fullName.map { PersonNameComponentsFormatter().string(from: $0) })
         case .failure(let error):
             // Ignore user-cancelled errors silently
             if let authError = error as? ASAuthorizationError, authError.code == .canceled {
@@ -177,16 +180,16 @@ class LoginViewModel: ObservableObject {
     }
     
     // MARK: - Helpers
-    private func sendSocialTokenToBackend(provider: String, idToken: String) async {
+    private func sendSocialTokenToBackend(provider: String, idToken: String, fullName: String? = nil) async {
         let backendProvider = provider.trimmingCharacters(in: .whitespacesAndNewlines)
-        let request = SocialLoginRequest(idToken: idToken, provider: backendProvider )
-        print("social login request: \(request)")
+        let request = SocialLoginRequest(idToken: idToken, provider: backendProvider, fullName: fullName)
         
         do {
             let response = try await authService.socialLogin(request: request)
             
             if let isVerified = response.emailVerified, isVerified == false {
-                authFlowState.navigate(to: .activationOTP(email: resolvedEmail()))
+                if let token = response.token, !token.isEmpty { try TokenStorage.shared.save(accessToken: token, refreshToken: response.refreshToken) }
+                navigateToMailVerification(email: response.user?.email)
                 isLoading = false
                 return
             }
@@ -195,7 +198,7 @@ class LoginViewModel: ObservableObject {
         } catch let error as NetworkError {
             let lower = error.localizedDescription.lowercased()
             if lower.contains("verify") || lower.contains("aktivasyon") || lower.contains("doğrula") {
-                authFlowState.navigate(to: .activationOTP(email: resolvedEmail()))
+                navigateToMailVerification()
             } else if lower.contains("token") || lower.contains("firebase") || lower.contains("apple") || lower.contains("google") || lower.contains("401") {
                 // Teknik detayı göstermeden genel bir mesaj göster
                 generalErrorMessage = "Sosyal giriş başarısız. Lütfen tekrar deneyin."
@@ -217,11 +220,21 @@ class LoginViewModel: ObservableObject {
         }
 
         try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken)
-        authManager.login(token: token)
+        try authManager.login(token: token, refreshToken: response.refreshToken)
         print("Giriş başarılı: \(response.message ?? "")")
         isLoggedIn = true
     }
     
+    private func navigateToMailVerification(email: String? = nil) {
+        let targetEmail = (email ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = targetEmail.isEmpty ? resolvedEmail() : targetEmail
+        guard !resolved.isEmpty else {
+            generalErrorMessage = "E-posta doğrulaması gerekiyor. Lütfen e-posta adresinizle giriş yapın."
+            return
+        }
+        authFlowState.navigate(to: .activationOTP(email: resolved))
+    }
+
     private func resolvedEmail() -> String {
         if credential.contains("@") {
             return credential

@@ -223,6 +223,18 @@ struct OtherUserProfileView: View {
         }
         .navigationBarHidden(true)
         .task {
+            do {
+                let me = try await UserService.shared.getMe().user
+                let normalizedUsername = username.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                if (!userId.isEmpty && me.resolvedId == userId)
+                    || (userId.isEmpty && !normalizedUsername.isEmpty
+                        && me.username?.caseInsensitiveCompare(normalizedUsername) == .orderedSame) {
+                    NotificationCenter.default.post(name: .openOwnProfile, object: nil)
+                    return
+                }
+            } catch {
+                // The profile can still load if the current-user lookup fails.
+            }
             await viewModel.load()
         }
         .sheet(isPresented: $viewModel.showShareSheet) {
@@ -273,11 +285,23 @@ struct OtherUserProfileView: View {
 
     @ViewBuilder
     private var profileContent: some View {
-        if viewModel.isLoading && viewModel.scheduledBroadcasts.isEmpty {
+        if (viewModel.isLoading || viewModel.isLoadingBroadcasts) && viewModel.scheduledBroadcasts.isEmpty {
             ProgressView()
                 .tint(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 80)
+        } else if let message = viewModel.broadcastsErrorMessage, !viewModel.isBlocked {
+            VStack(spacing: 12) {
+                Text(message)
+                    .font(.manrope(.medium, size: 14))
+                    .foregroundColor(.white.opacity(0.8))
+                    .multilineTextAlignment(.center)
+                Button("Tekrar Dene") {
+                    Task { await viewModel.reloadBroadcasts() }
+                }
+                .foregroundColor(Color(hex: "#FF5C5C"))
+            }
+            .padding(24)
         } else {
             if viewModel.scheduledBroadcasts.isEmpty {
                 VStack {
@@ -374,6 +398,8 @@ private struct UserOptionsPopUp: View {
     var body: some View {
         VStack(spacing: 0) {
             if isBlocked {
+                OptionItem(icon: "Danger Circle", title: "Şikayet Et", action: onReportTap)
+                Divider().background(Color.white.opacity(0.1))
                 OptionItem(
                     icon: "Shield Fail",
                     title: isBlockingUser ? "İşleniyor..." : "Engeli Kaldır",

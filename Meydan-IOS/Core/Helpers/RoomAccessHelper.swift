@@ -12,6 +12,15 @@ enum RoomAccessHelper {
             throw NetworkError.serverError(message: "Oda bilgisi bulunamadı.")
         }
 
+        let blockedUsers = BlockedUsersStore.shared
+        if !blockedUsers.isReady { await blockedUsers.refresh() }
+        guard blockedUsers.isReady else {
+            throw NetworkError.serverError(message: "Engellenen kullanıcı listesi doğrulanamadı. Lütfen tekrar deneyin.")
+        }
+        if let roomOwnerUserId, !blockedUsers.allows(userId: roomOwnerUserId) {
+            throw NetworkError.serverError(message: "Engellediğiniz kullanıcının yayınına katılamazsınız.")
+        }
+
         if let roomOwnerUserId = roomOwnerUserId?.trimmingCharacters(in: .whitespacesAndNewlines),
            !roomOwnerUserId.isEmpty,
            let currentUserId = try? await currentUserId(),

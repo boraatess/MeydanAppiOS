@@ -14,6 +14,9 @@ struct MeydanApp: App {
         MobileAds.shared.start()
     }
     
+    @Environment(\.scenePhase) private var scenePhase
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    @StateObject private var connectivityMonitor = ConnectivityMonitor()
     @StateObject private var authManager = AuthenticationManager()
     @StateObject private var appFlowState = AppFlowState()
     @State private var isBootstrapping = false
@@ -34,6 +37,31 @@ struct MeydanApp: App {
                         .environmentObject(appFlowState)
                 }
             }
+            .task(id: authManager.isAuthenticated) {
+                if authManager.isAuthenticated { await blockedUsers.refresh() }
+                else { blockedUsers.reset() }
+            }
+            .safeAreaInset(edge: .top) {
+                if authManager.isAuthenticated, let error = blockedUsers.errorMessage {
+                    VStack(spacing: 6) {
+                        Text(error).font(.footnote)
+                        Button("Tekrar Dene") { Task { await blockedUsers.refresh() } }
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.black)
+                    .foregroundColor(.white)
+                }
+            }
+            .environmentObject(connectivityMonitor)
+            .background(ConnectivityBannerHost(monitor: connectivityMonitor))
+            .onAppear { connectivityMonitor.setActive(scenePhase == .active) }
+            .onChange(of: scenePhase) { phase in
+                connectivityMonitor.setActive(phase == .active)
+                if phase == .active && authManager.isAuthenticated {
+                    Task { await blockedUsers.refresh() }
+                }
+            }
             .preferredColorScheme(.dark)
             .onOpenURL { url in
                 appFlowState.handleDeepLink(url)
@@ -43,6 +71,11 @@ struct MeydanApp: App {
                 if authManager.isAuthenticated {
                     Task { await runBootstrap() }
                 }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .apiSessionExpired)) { _ in
+                authManager.logout()
+                stopVerifyEmailPolling()
+                appFlowState.navigate(to: .auth)
             }
             .onChange(of: authManager.isAuthenticated) { isAuth in
                 if isAuth {
@@ -170,6 +203,7 @@ private func runBootstrap(isInitial: Bool = false) async {
             await PushNotificationManager.shared.requestPermissionAndRegister()
         }
     } catch let error as NetworkError {
+        guard authManager.isAuthenticated else { return }
         if case .serverError(let message) = error {
             let normalizedMessage = message.lowercased()
             let isUnauthorized = normalizedMessage.contains("yetkisiz")
@@ -186,6 +220,7 @@ private func runBootstrap(isInitial: Bool = false) async {
             }
         }
     } catch {
+        guard authManager.isAuthenticated else { return }
         if appFlowState.route == .auth {
             appFlowState.navigate(to: .main)
         }

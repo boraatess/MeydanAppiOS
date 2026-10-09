@@ -22,7 +22,7 @@ class ChatViewModel: ObservableObject {
     private var currentUserId = ""
     @Published private var currentUsername = ""
     private var currentUserAvatar: String?
-    private var isLoadingCurrentUser = false
+    private var currentUserTask: Task<Void, Never>?
     private var hasJoinedRoomViewers = false
     private var hasLeftRoomViewers = false
     private var isLeavingRoomViewers = false
@@ -71,6 +71,7 @@ class ChatViewModel: ObservableObject {
         case ended
     }
     
+    private var isEndingPoll = false
     @Published var pollState: PollState = .none
     @Published var activePollQuestion: String = ""
     @Published var activePollOptions: [String] = []
@@ -89,6 +90,8 @@ class ChatViewModel: ObservableObject {
     @Published var roomActionError: String?
     @Published var roomActionSuccess: String?
     @Published private(set) var isBanningUser = false
+    @Published private(set) var isBlockingUser = false
+    @Published var isExplicitEndRequested = false
     
     // Yayından çıkarılma alert'inin görünürlüğünü kontrol eder.
     @Published var showKickAlert = false
@@ -140,7 +143,7 @@ class ChatViewModel: ObservableObject {
             do {
                 let request = VotePollRequest(
                     roomId: roomId,
-                    optionId: optionIndex
+                    optionIds: [optionIndex]
                 )
                 let response = try await RoomService.shared.votePoll(request: request)
                 print("DEBUG: Vote submitted successfully. Response status: \(response.status ?? ""), message: \(response.message ?? "")")
@@ -151,11 +154,20 @@ class ChatViewModel: ObservableObject {
     }
 
     func endPoll() {
-        guard pollState == .active else { return }
-        pollState = .ended
-        showCreatePollSheet = false
-        showPollVoteSheet = false
-        showPollResultsSheet = true
+        guard pollState == .active, !isEndingPoll else { return }
+        isEndingPoll = true
+        Task {
+            defer { isEndingPoll = false }
+            do {
+                _ = try await RoomService.shared.endPoll(roomId: roomId)
+                pollState = .ended
+                showCreatePollSheet = false
+                showPollVoteSheet = false
+                showPollResultsSheet = true
+            } catch {
+                roomActionError = error.localizedDescription
+            }
+        }
     }
     
     func getTotalVotes() -> Int {
@@ -202,6 +214,7 @@ class ChatViewModel: ObservableObject {
     }
 
     func handleBackTapped() {
+        isExplicitEndRequested = false
         Task {
             await loadCurrentUserIfNeeded()
             showExitConfirmation = true
@@ -227,8 +240,21 @@ class ChatViewModel: ObservableObject {
         }
         if isCurrentUserRoomOwner && !showRoomEndedInfo && !hasScheduledRoomClosure {
             do {
-                _ = try await RoomService.shared.scheduleRoomClosure(id: roomId)
+                if isExplicitEndRequested {
+                    _ = try await RoomService.shared.endRoom(id: roomId)
+                } else {
+                    _ = try await RoomService.shared.scheduleRoomClosure(id: roomId)
+                }
                 hasScheduledRoomClosure = true
+                // The closure succeeded. Viewer cleanup must not trap the host
+                // in a room that is already closing or closed.
+                if hasJoinedRoomViewers && !hasLeftRoomViewers {
+                    _ = try? await RoomService.shared.leaveRoomViewers(id: roomId)
+                }
+                hasLeftRoomViewers = true
+                hasJoinedRoomViewers = false
+                isJoinedToRoom = false
+                return true
             } catch {
                 roomActionError = error.localizedDescription
                 return false
@@ -525,20 +551,25 @@ class ChatViewModel: ObservableObject {
 
     private func loadCurrentUserIfNeeded() async {
         guard currentUserId.isEmpty || currentUsername.isEmpty else { return }
-        guard !isLoadingCurrentUser else { return }
-        isLoadingCurrentUser = true
-        defer { isLoadingCurrentUser = false }
-
-        do {
-            let response = try await AuthService.shared.getMe()
-            currentUserId = response.user.resolvedId ?? ""
-            currentUsername = response.user.username ?? ""
-            currentUserAvatar = response.user.profile?.avatar
-        } catch {
-            print("DEBUG: Chat kullanıcı bilgisi alınamadı: \(error.localizedDescription)")
+        if let currentUserTask {
+            await currentUserTask.value
+            return
         }
+        let task = Task { @MainActor in
+            do {
+                let response = try await AuthService.shared.getMe()
+                currentUserId = response.user.resolvedId ?? ""
+                currentUsername = response.user.username ?? ""
+                currentUserAvatar = response.user.profile?.avatar
+            } catch {
+                print("DEBUG: Chat kullanıcı bilgisi alınamadı: \(error.localizedDescription)")
+            }
+        }
+        currentUserTask = task
+        await task.value
+        currentUserTask = nil
     }
-    
+
     // MARK: - Message Actions
     
     func handleLongPress(on message: Message) {
@@ -582,6 +613,30 @@ class ChatViewModel: ObservableObject {
             self.showReportSheet = true
         }
     }
+    func blockUser(_ message: Message) async {
+        guard !isBlockingUser else { return }
+        isBlockingUser = true
+        defer { isBlockingUser = false }
+        roomActionError = nil
+        roomActionSuccess = nil
+        await loadCurrentUserIfNeeded()
+        guard let targetId = message.senderId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !targetId.isEmpty, !currentUserId.isEmpty,
+              targetId != currentUserId, !message.isCurrentUser else {
+            roomActionError = "Bu kullanıcı engellenemiyor. Kullanıcı bilgilerini kontrol edin."
+            return
+        }
+        do {
+            _ = try await UserService.shared.blockUser(with: targetId)
+            BlockedUsersStore.shared.setBlocked(true, userId: targetId, username: message.resolvedUsername)
+            AppMemoryCache.shared.removeValue(forKey: "otherUserProfile.\(targetId)")
+            AppMemoryCache.shared.removeValue(forKey: "favorites.streamers")
+            roomActionSuccess = "Kullanıcı engellendi."
+        } catch {
+            roomActionError = error.localizedDescription
+        }
+    }
+
     func canBanUser(_ message: Message) -> Bool {
         guard isCurrentUserRoomOwner,
               let targetId = message.senderId?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -652,7 +707,11 @@ class ChatViewModel: ObservableObject {
                     return
                 }
 
-                let request = RoomInviteRequest(roomId: roomId, username: trimmedUsername)
+                let target = try await UserService.shared.getOtherUser(with: trimmedUsername)
+                guard let targetId = target.user._id ?? target.user.id, !targetId.isEmpty else {
+                    throw NetworkError.serverError(message: "Davet edilecek kullanıcı bulunamadı.")
+                }
+                let request = RoomInviteRequest(roomId: roomId, targetUserId: targetId)
                 print("DEBUG: Davet isteği gönderiliyor. roomId=\(roomId), username=\(trimmedUsername)")
                 let response = try await RoomService.shared.inviteUser(request: request)
                 isInvitingUser = false
@@ -667,6 +726,11 @@ class ChatViewModel: ObservableObject {
     func resetInviteState() {
         inviteErrorMessage = nil
         inviteSuccessMessage = nil
+    }
+
+    func canOpenParticipantProfile(_ participant: Participant) -> Bool {
+        guard !currentUserId.isEmpty else { return false }
+        return participant.userId != currentUserId && !isCurrentUser(username: participant.username)
     }
 
     func isCurrentUser(username: String) -> Bool {
@@ -710,6 +774,7 @@ class ChatViewModel: ObservableObject {
         
         Task {
             do {
+                await loadCurrentUserIfNeeded()
                 let response = try await RoomService.shared.fetchRoomViewers(id: roomId)
                 participants = response.viewers.map { viewer in
                     let resolvedUserId = viewer._id
@@ -759,7 +824,14 @@ class ChatViewModel: ObservableObject {
     @Published var filteredUsers: [String] = []
     @Published var showMentionList = false
     
-    private let allParticipants = ["ahmetozturk", "asliyilmaz", "boraates", "cicekece", "rumeysasacak"]
+    private var allParticipants: [String] {
+        let store = BlockedUsersStore.shared
+        let names = participants.filter { store.allows(userId: $0.userId, username: $0.username) }.map(\.username)
+        let senders = messages.filter { store.allows(userId: $0.senderId, username: $0.resolvedUsername) }.compactMap(\.resolvedUsername)
+        return Array(Set((names + senders).map {
+            $0.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        }.filter { !$0.isEmpty })).sorted()
+    }
     
     func handleTextChange(_ text: String) {
         if let lastWord = text.split(separator: " ").last, lastWord.hasPrefix("@") {

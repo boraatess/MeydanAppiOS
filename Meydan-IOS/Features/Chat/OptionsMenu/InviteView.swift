@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct InviteView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
     @ObservedObject var viewModel: ChatViewModel
     @StateObject private var suggestionViewModel = SearchViewModel()
     @State private var searchText: String = ""
@@ -189,6 +190,7 @@ struct InviteView: View {
     private var filteredSuggestionPeople: [FavoriteStreamer] {
         suggestionViewModel.people.filter {
             !viewModel.isCurrentUser(username: $0.username)
+                && blockedUsers.allows(userId: $0.id, username: $0.username)
         }
     }
 }

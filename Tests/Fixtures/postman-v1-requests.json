@@ -1,0 +1,599 @@
+[
+  {
+    "name": "Kayıt Ol",
+    "method": "POST",
+    "path": "/auth/register",
+    "query": [],
+    "body": {
+      "fullName": "string",
+      "username": "string",
+      "email": "string",
+      "password": "string",
+      "birthday": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "OTP Kod Doğrulama ( Mail )",
+    "method": "POST",
+    "path": "/auth/confirm-mail",
+    "query": [],
+    "body": {
+      "email": "string",
+      "code": "number"
+    },
+    "multipart": []
+  },
+  {
+    "name": "OTP Kod Tekrar ( Mail )",
+    "method": "POST",
+    "path": "/auth/resend-otp",
+    "query": [],
+    "body": {
+      "email": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Giriş Yap",
+    "method": "POST",
+    "path": "/auth/login",
+    "query": [],
+    "body": {
+      "identifier": "string",
+      "password": "string",
+      "fcm_token": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Refresh Token",
+    "method": "POST",
+    "path": "/auth/refresh-token",
+    "query": [],
+    "body": {
+      "refreshToken": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Sosyal Giriş | Google",
+    "method": "POST",
+    "path": "/auth/social-login",
+    "query": [],
+    "body": {
+      "provider": "string",
+      "id_token": "string",
+      "fcm_token": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Sosyal Giriş | Apple",
+    "method": "POST",
+    "path": "/auth/social-login",
+    "query": [],
+    "body": {
+      "provider": "string",
+      "id_token": "string",
+      "fullName": "string",
+      "fcm_token": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Şifre Sıfırlama",
+    "method": "POST",
+    "path": "/auth/forgot-password",
+    "query": [],
+    "body": {
+      "email": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Şifre Sıfırlama Kod Kontrolü",
+    "method": "POST",
+    "path": "/auth/verify-reset-code",
+    "query": [],
+    "body": {
+      "email": "string",
+      "code": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Şifre Sıfırlama",
+    "method": "POST",
+    "path": "/auth/reset-password",
+    "query": [],
+    "body": {
+      "resetToken": "string",
+      "newPassword": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Profil ( Kendi )",
+    "method": "GET",
+    "path": "/user/me",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Profil",
+    "method": "GET",
+    "path": "/user/profile/:id",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Hesap Silme",
+    "method": "DELETE",
+    "path": "/user/delete-account",
+    "query": [],
+    "body": {
+      "ticket": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Hesap Dondurma",
+    "method": "POST",
+    "path": "/user/disable-account",
+    "query": [],
+    "body": {
+      "ticket": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Kullanıcı Güncelleme",
+    "method": "PATCH",
+    "path": "/user/update",
+    "query": [],
+    "body": {
+      "fullName": "string",
+      "bio": "string",
+      "birthday": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Şifre Kontrolü",
+    "method": "POST",
+    "path": "/user/check-password",
+    "query": [],
+    "body": {
+      "password": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Şifre Güncelleme",
+    "method": "POST",
+    "path": "/user/set-password",
+    "query": [],
+    "body": {
+      "ticket": "string",
+      "new_password": "string",
+      "confirm_password": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "İlgi Alanı Kaydetme",
+    "method": "PUT",
+    "path": "/user/set-hobbies",
+    "query": [],
+    "body": {
+      "hobby_ids": [
+        "string"
+      ]
+    },
+    "multipart": []
+  },
+  {
+    "name": "Tüm Kategoriler",
+    "method": "GET",
+    "path": "/hobbies/all",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Takip Et & Takipten Çık ( Toggle )",
+    "method": "POST",
+    "path": "/social/toggle-follow/:id",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Takipçi Çıkar",
+    "method": "DELETE",
+    "path": "/social/followers/:id",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Takipçi Listesi",
+    "method": "GET",
+    "path": "/social/network/:id",
+    "query": [
+      "type",
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Takip Edilenler",
+    "method": "GET",
+    "path": "/social/network/:id",
+    "query": [
+      "type",
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Kullanıcı Engelle",
+    "method": "POST",
+    "path": "/block/:id",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Engel Kaldır",
+    "method": "DELETE",
+    "path": "/block/:id",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Engellenenler Listesi",
+    "method": "GET",
+    "path": "/block",
+    "query": [
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Kullanıcı Arama",
+    "method": "GET",
+    "path": "/social/search",
+    "query": [
+      "q",
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Destek & Bize Ulaşın",
+    "method": "POST",
+    "path": "/support",
+    "query": [],
+    "body": {
+      "subject": "string",
+      "message": "string",
+      "images": [
+        "string"
+      ]
+    },
+    "multipart": []
+  },
+  {
+    "name": "Kullanıcı Şikayeti",
+    "method": "POST",
+    "path": "/report",
+    "query": [],
+    "body": {
+      "targetType": "string",
+      "targetId": "string",
+      "reason": "string",
+      "description": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "FCM Token Güncelleme",
+    "method": "POST",
+    "path": "/notifications/subscribe",
+    "query": [],
+    "body": {
+      "fcmToken": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Bildirimleri Okundu Yap",
+    "method": "PATCH",
+    "path": "/notifications/mark-read",
+    "query": [],
+    "body": {
+      "fcmToken": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Bildirimleri Getir",
+    "method": "GET",
+    "path": "/notifications",
+    "query": [
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Oda Oluştur",
+    "method": "POST",
+    "path": "/rooms",
+    "query": [],
+    "body": {
+      "title": "string",
+      "category": "string",
+      "date": "string",
+      "coverImage": "string",
+      "croppedCoverImage": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Oda Düzenleme",
+    "method": "PUT",
+    "path": "/rooms/:id",
+    "query": [],
+    "body": {
+      "title": "string",
+      "category": "string",
+      "date": "string",
+      "coverImage": "string",
+      "croppedCoverImage": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Oda Sil",
+    "method": "DELETE",
+    "path": "/rooms/:id",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Yayını Başlat",
+    "method": "POST",
+    "path": "/rooms/:id/start",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Yayını bitir",
+    "method": "POST",
+    "path": "/rooms/:id/end",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Odaya Katıl",
+    "method": "POST",
+    "path": "/rooms/viewers/join",
+    "query": [],
+    "body": {
+      "roomId": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Odadan Ayrıl",
+    "method": "POST",
+    "path": "/rooms/viewers/leave",
+    "query": [],
+    "body": {
+      "roomId": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Odadan Banla",
+    "method": "POST",
+    "path": "/rooms/ban",
+    "query": [],
+    "body": {
+      "roomId": "string",
+      "userIdToBan": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Anasayfa Akışı",
+    "method": "GET",
+    "path": "/rooms/home",
+    "query": [
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Keşfet Akışı",
+    "method": "GET",
+    "path": "/rooms/discover",
+    "query": [
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Oda Detayı",
+    "method": "GET",
+    "path": "/rooms/:id",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Oda Detayı Copy",
+    "method": "GET",
+    "path": "/rooms/user/:id",
+    "query": [
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Oda Bildirimi Açma & Kapatma",
+    "method": "POST",
+    "path": "/rooms/:id/reminder/toggle",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Anket Oluştur",
+    "method": "POST",
+    "path": "/rooms/polls",
+    "query": [],
+    "body": {
+      "roomId": "string",
+      "question": "string",
+      "options": [
+        "string"
+      ],
+      "thisMultiple": "boolean"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Anket Detayları",
+    "method": "GET",
+    "path": "/rooms/:id/poll",
+    "query": [],
+    "body": {
+      "roomId": "string",
+      "question": "string",
+      "options": [
+        "string"
+      ],
+      "thisMultiple": "boolean"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Anket Oy Verme",
+    "method": "POST",
+    "path": "/rooms/polls/vote",
+    "query": [],
+    "body": {
+      "roomId": "string",
+      "optionIds": [
+        "number"
+      ]
+    },
+    "multipart": []
+  },
+  {
+    "name": "Anket Sonlandırma",
+    "method": "POST",
+    "path": "/rooms/:id/polls/end",
+    "query": [],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Kullanıcı Davet Etme",
+    "method": "POST",
+    "path": "/rooms/invite",
+    "query": [],
+    "body": {
+      "roomId": "string",
+      "targetUserId": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Kullanıcı Davet Etme Copy",
+    "method": "POST",
+    "path": "/rooms/mention",
+    "query": [],
+    "body": {
+      "roomId": "string",
+      "targetUserId": "string",
+      "messagePreview": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Favori Yayıncı Bildirim Açma / Kapatma",
+    "method": "POST",
+    "path": "/streamers/favorites/toggle",
+    "query": [],
+    "body": {
+      "streamerId": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Favori Yayıncılar",
+    "method": "GET",
+    "path": "/streamers/favorites",
+    "query": [],
+    "body": {
+      "streamerId": "string"
+    },
+    "multipart": []
+  },
+  {
+    "name": "Search",
+    "method": "GET",
+    "path": "/search",
+    "query": [
+      "q",
+      "type",
+      "page",
+      "limit"
+    ],
+    "body": {},
+    "multipart": []
+  },
+  {
+    "name": "Görsel Yükleme",
+    "method": "POST",
+    "path": "/brand/upload",
+    "query": [],
+    "body": {},
+    "multipart": [
+      {
+        "key": "file",
+        "type": "file"
+      },
+      {
+        "key": "type",
+        "type": "text"
+      }
+    ]
+  }
+]

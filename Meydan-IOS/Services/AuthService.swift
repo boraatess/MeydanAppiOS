@@ -1,6 +1,8 @@
 import Foundation
 import Alamofire
 import AuthenticationServices
+import FirebaseMessaging
+import FirebaseCore
 @preconcurrency import GoogleSignIn
 
 // PROTOKOL: Auth işlemleri için hangi fonksiyonların olması gerektiğini tanımlar.
@@ -22,7 +24,7 @@ protocol AuthServiceProtocol {
     func updateEmail(request: UpdateEmailRequest) async throws -> Empty
     func requestEmailUpdate(request: RequestEmailUpdateRequest) async throws -> Empty
     func verifyEmailUpdate(request: VerifyEmailUpdateRequest) async throws -> Empty
-    func deleteAccount() async throws -> Empty
+    func deleteAccount(ticket: String) async throws -> Empty
     func createSupport(request: SupportRequest) async throws -> Empty
 }
 
@@ -32,9 +34,15 @@ class AuthService: NSObject, AuthServiceProtocol {
     static let shared = AuthService()
     private let baseURL = AppConfig.apiBaseURL
     
-    private func buildHeaders() -> HTTPHeaders {
+    private func buildHeaders(for url: String) -> HTTPHeaders {
         var headers: HTTPHeaders = ["Content-Type": "application/json"]
-        if let token = TokenStorage.shared.token, !token.isEmpty {
+        let publicAuthPaths = [
+            "/auth/login", "/auth/register", "/auth/social-login", "/auth/refresh-token",
+            "/auth/forgot-password", "/auth/verify-reset-code", "/auth/reset-password"
+        ]
+        let path = URL(string: url)?.path ?? ""
+        let isPublicAuth = publicAuthPaths.contains { path.hasSuffix($0) }
+        if !isPublicAuth, let token = TokenStorage.shared.token, !token.isEmpty {
             headers.add(name: "Authorization", value: "Bearer \(token)")
         }
         return headers
@@ -45,7 +53,10 @@ class AuthService: NSObject, AuthServiceProtocol {
         if CredentialValidation.containsEmoji(request.identifier) || CredentialValidation.containsEmoji(request.password) {
             throw NetworkError.serverError(message: "E-posta, kullanıcı adı veya parola emoji içeremez.")
         }
-        let url = "\(baseURL)/user/login"
+        var request = request
+        request.fcmToken = request.fcmToken ?? PushNotificationManager.shared.fcmToken
+        if request.fcmToken == nil { request.fcmToken = try? await Messaging.messaging().token() }
+        let url = "\(baseURL)/auth/login"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
     
@@ -54,16 +65,23 @@ class AuthService: NSObject, AuthServiceProtocol {
         if let error = CredentialValidation.emailError(request.email) ?? CredentialValidation.passwordError(request.password) {
             throw NetworkError.serverError(message: error)
         }
-        // old -> DEBUG: [POST] https://meydan-backend-1.onrender.com/user/register
-        // new -> https://meydan-af935.web.app/api/user/register
-        
-        let url = "\(baseURL)/user/register"
+        let url = "\(baseURL)/auth/register"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
     
     // MARK: - Social Login
     func socialLogin(request: SocialLoginRequest) async throws -> LoginResponse {
-        let url = "\(baseURL)/user/social-login"
+        var request = request
+        request.fcmToken = request.fcmToken ?? PushNotificationManager.shared.fcmToken
+        if request.fcmToken == nil { request.fcmToken = try? await Messaging.messaging().token() }
+        #if DEBUG
+        print("DEBUG: [FCM TOKEN CHECK] \(AuthDebugLog.presence(request.fcmToken))")
+        print("DEBUG: [ID TOKEN CHECK] \(AuthDebugLog.tokenSummary(request.idToken, expectedProject: FirebaseApp.app()?.options.projectID))")
+        #endif
+        guard !request.idToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw NetworkError.serverError(message: "Sosyal giriş tokenı alınamadı. Lütfen tekrar deneyin.")
+        }
+        let url = "\(baseURL)/auth/social-login"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
     
@@ -72,12 +90,12 @@ class AuthService: NSObject, AuthServiceProtocol {
         if let error = CredentialValidation.emailError(request.email) {
             throw NetworkError.serverError(message: error)
         }
-        let url = "\(baseURL)/user/forgot-password"
+        let url = "\(baseURL)/auth/forgot-password"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
     
     func verifyResetCode(request: VerifyResetCodeRequest) async throws -> VerifyResetCodeResponse {
-        let url = "\(baseURL)/user/verify-reset-code"
+        let url = "\(baseURL)/auth/verify-reset-code"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
     
@@ -85,18 +103,18 @@ class AuthService: NSObject, AuthServiceProtocol {
         if let error = CredentialValidation.passwordError(request.newPassword) {
             throw NetworkError.serverError(message: error)
         }
-        let url = "\(baseURL)/user/reset-password"
+        let url = "\(baseURL)/auth/reset-password"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
     
     // MARK: - Confirm Mail / Resend Confirm Mail
     func confirmMail(request: ConfirmMailRequest) async throws -> ConfirmMailResponse {
-        let url = "\(baseURL)/user/confirm-mail"
+        let url = "\(baseURL)/auth/confirm-mail"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
     func resendConfirmMail(request: ResendConfirmMailRequest) async throws -> Empty {
-        let url = "\(baseURL)/user/resend-confirm-mail"
+        let url = "\(baseURL)/auth/resend-otp"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
     
@@ -109,13 +127,13 @@ class AuthService: NSObject, AuthServiceProtocol {
     // MARK: - PROFİLE UPDATE SERVİCES-
     // MARK: - Update Birth Date
     func updateBirthDate(request: UpdateBirthDateRequest) async throws -> Empty {
-        let url = "\(baseURL)/user/me"
-        return try await performRequest(url: url, method: .put, parameters: request)
+        let url = "\(baseURL)/user/update"
+        return try await performRequest(url: url, method: .patch, parameters: request)
     }
     
     func updateProfile(request: UpdateProfileRequest) async throws -> Empty {
-        let url = "\(baseURL)/user/me"
-        return try await performRequest(url: url, method: .put, parameters: request)
+        let url = "\(baseURL)/user/update"
+        return try await performRequest(url: url, method: .patch, parameters: request)
     }
 
     func checkPassword(request: CheckPasswordRequest) async throws -> CheckPasswordResponse {
@@ -128,7 +146,7 @@ class AuthService: NSObject, AuthServiceProtocol {
             throw NetworkError.serverError(message: error)
         }
         let url = "\(baseURL)/user/set-password"
-        return try await performRequest(url: url, method: .put, parameters: request)
+        return try await performRequest(url: url, method: .post, parameters: request)
     }
 
     func updateEmail(request: UpdateEmailRequest) async throws -> Empty {
@@ -155,13 +173,13 @@ class AuthService: NSObject, AuthServiceProtocol {
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
-    func deleteAccount() async throws -> Empty {
-        let url = "\(baseURL)/user/me"
-        return try await performRequest(url: url, method: .delete)
+    func deleteAccount(ticket: String) async throws -> Empty {
+        let url = "\(baseURL)/user/delete-account"
+        return try await performRequest(url: url, method: .delete, parameters: DisableAccountRequest(ticket: ticket))
     }
 
     func createSupport(request: SupportRequest) async throws -> Empty {
-        let url = "\(baseURL)/user/support"
+        let url = "\(baseURL)/support"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
     
@@ -170,25 +188,20 @@ class AuthService: NSObject, AuthServiceProtocol {
     private func performRequest<T, P>(url: String, method: HTTPMethod, parameters: P) async throws -> T
     where T: Decodable & Sendable, P: Encodable & Sendable {
         
-        if let data = try? JSONEncoder().encode(parameters), let body = String(data: data, encoding: .utf8) {
-             print("DEBUG: [\(method.rawValue)] \(url)")
-             print("DEBUG: [REQUEST BODY] \(body)")
-        }
-
         return try await withCheckedThrowingContinuation { continuation in
-            AF.request(url,
+            APIClient.session.request(url,
                        method: method,
                        parameters: parameters,
                        encoder: JSONParameterEncoder.default,
-                       headers: buildHeaders())
+                       headers: buildHeaders(for: url))
             .validate()
             .responseData { response in
-                // Detailed Logging
+                #if DEBUG
                 print("DEBUG: [\(method.rawValue)] \(url)")
-                if let data = response.data, let body = String(data: data, encoding: .utf8) {
-                    print("DEBUG: Response Code: \(response.response?.statusCode ?? 0)")
-                    print("DEBUG: Response Body: \(body)")
-                }
+                print("DEBUG: [REQUEST BODY] \(AuthDebugLog.body(response.request?.httpBody))")
+                print("DEBUG: Response Code: \(response.response?.statusCode ?? 0)")
+                print("DEBUG: [RESPONSE BODY] \(AuthDebugLog.body(response.data))")
+                #endif
 
                 switch response.result {
                 case .success(let data):
@@ -196,7 +209,9 @@ class AuthService: NSObject, AuthServiceProtocol {
                         let decoded = try JSONDecoder().decode(T.self, from: data)
                         continuation.resume(returning: decoded)
                     } catch {
+                        #if DEBUG
                         print("ERROR: Decoding error for \(T.self): \(error)")
+                        #endif
                         continuation.resume(throwing: NetworkError.serverError(message: "Sunucu yanıtı çözümlenemedi."))
                     }
                 case .failure(let afError):
@@ -227,17 +242,17 @@ class AuthService: NSObject, AuthServiceProtocol {
     // Overload for requests without a body (e.g., GET /user/me)
     private func performRequest<T>(url: String, method: HTTPMethod) async throws -> T where T: Decodable & Sendable {
         return try await withCheckedThrowingContinuation { continuation in
-            AF.request(url,
+            APIClient.session.request(url,
                        method: method,
-                       headers: buildHeaders()) // Authorization header handled globally
+                       headers: buildHeaders(for: url)) // Authorization header handled globally
             .validate()
             .responseData { response in
-                // Detailed Logging
+                #if DEBUG
                 print("DEBUG: [\(method.rawValue)] \(url)")
-                if let data = response.data, let body = String(data: data, encoding: .utf8) {
-                    print("DEBUG: Response Code: \(response.response?.statusCode ?? 0)")
-                    print("DEBUG: Response Body: \(body)")
-                }
+                print("DEBUG: [REQUEST BODY] \(AuthDebugLog.body(response.request?.httpBody))")
+                print("DEBUG: Response Code: \(response.response?.statusCode ?? 0)")
+                print("DEBUG: [RESPONSE BODY] \(AuthDebugLog.body(response.data))")
+                #endif
 
                 switch response.result {
                 case .success(let data):
@@ -245,7 +260,9 @@ class AuthService: NSObject, AuthServiceProtocol {
                         let decoded = try JSONDecoder().decode(T.self, from: data)
                         continuation.resume(returning: decoded)
                     } catch {
+                        #if DEBUG
                         print("ERROR: Decoding error for \(T.self): \(error)")
+                        #endif
                         continuation.resume(throwing: NetworkError.serverError(message: "Sunucu yanıtı çözümlenemedi."))
                     }
                 case .failure(let afError):

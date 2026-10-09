@@ -11,6 +11,11 @@ fileprivate struct ItemFramePreferenceKey: @preconcurrency PreferenceKey {
 }
 
 struct DiscoverView: View {
+    @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    private var visiblePosts: [DiscoverPost] {
+        viewModel.filteredPosts.filter { blockedUsers.allows(userId: $0.creatorUserId, username: $0.creatorUsername) }
+    }
+
     
     @StateObject private var viewModel: DiscoverViewModel
 
@@ -294,7 +299,7 @@ struct DiscoverView: View {
                     await viewModel.fetchCategories()
                 }
                 .scrollPositionCompat(id: $scrolledID)
-                .scrollDisabled(viewModel.filteredPosts.isEmpty)
+                .scrollDisabled(visiblePosts.isEmpty)
                 .pagingScrollCompat()
             }
         }
@@ -308,13 +313,13 @@ struct DiscoverView: View {
         let cardHeight = availableHeight * 0.88
         
         return LazyVStack(spacing: 0) {
-            if viewModel.filteredPosts.isEmpty {
+            if visiblePosts.isEmpty {
                 Text("Bu kategoride yayın bulunamadı")
                     .font(.manrope(.medium, size: 14))
                     .foregroundColor(.grayLight)
                     .frame(width: geometry.size.width, height: availableHeight)
             } else {
-                ForEach(viewModel.filteredPosts) { post in
+                ForEach(visiblePosts) { post in
                     ZStack {
                         DiscoverCardContent(
                             post: post,
@@ -384,33 +389,40 @@ struct DiscoverCardContent: View {
     let onJoinTap: () -> Void
     let onOptionsTap: () -> Void
     
+    private var coverPlaceholder: some View {
+        ZStack {
+            Color(hex: "#202020")
+            Image(systemName: "photo")
+                .font(.system(size: 40, weight: .light))
+                .foregroundColor(.white.opacity(0.35))
+        }
+        .accessibilityLabel("Kapak görseli mevcut değil veya yüklenemedi")
+    }
+
     var body: some View {
         ZStack(alignment: .top) {
             // Background Image (Room Image from API)
             GeometryReader { geo in
                 Group {
-                    if post.roomImage.starts(with: "http") {
-                        AsyncImage(url: URL(string: post.roomImage)) { phase in
+                    switch DiscoverCoverSource.resolve(post.roomImage, assetExists: { UIImage(named: $0) != nil }) {
+                    case .remote(let url):
+                        AsyncImage(url: url) { phase in
                             switch phase {
                             case .success(let image):
-                                image
-                                    .resizable()
-                                    .scaledToFill()
+                                image.resizable().scaledToFill()
                             case .failure:
-                                Image("sample_match_1")
-                                    .resizable()
-                                    .scaledToFill()
+                                coverPlaceholder
                             case .empty:
-                                Rectangle().fill(Color.white.opacity(0.05))
+                                Color.white.opacity(0.05)
                                     .overlay(ProgressView().tint(.white))
                             @unknown default:
-                                EmptyView()
+                                coverPlaceholder
                             }
                         }
-                    } else {
-                        Image(post.roomImage.isEmpty ? "sample_match_1" : post.roomImage)
-                            .resizable()
-                            .scaledToFill()
+                    case .asset(let name):
+                        Image(name).resizable().scaledToFill()
+                    case .placeholder:
+                        coverPlaceholder
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)

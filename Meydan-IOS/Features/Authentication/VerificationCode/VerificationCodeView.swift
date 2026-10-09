@@ -39,11 +39,6 @@ struct VerificationCodeView: View {
                             presentationMode.wrappedValue.dismiss()
                         }
                     }
-                    .onChange(of: viewModel.timerExpired) { expired in
-                        if expired {
-                            presentationMode.wrappedValue.dismiss()
-                        }
-                    }
                 
                 // Onay Butonu
                 PrimaryButton(
@@ -67,9 +62,11 @@ struct VerificationCodeView: View {
                             .font(.manrope(.medium, size: 12))
                             .foregroundColor(.redError)
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .disabled(viewModel.timeRemaining > 0)
-                .foregroundColor(viewModel.timeRemaining > 0 ? .grayMedium : .whiteLight)
+                .disabled(viewModel.isLoading)
+                .foregroundColor(viewModel.isLoading ? .grayMedium : .whiteLight)
                 
                 // Hata Mesajı
                 if let errorMessage = viewModel.errorMessage {

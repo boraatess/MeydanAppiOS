@@ -4,7 +4,8 @@ struct CreateRoomRequest: Encodable, Sendable {
     let title: String
     let category: String
     let date: String
-    let image: String
+    let coverImage: String
+    let croppedCoverImage: String
 }
 
 struct CreateRoomResponse: Decodable, Sendable {
@@ -17,7 +18,8 @@ struct UpdateRoomRequest: Encodable, Sendable {
     let title: String
     let category: String
     let date: String
-    let image: String
+    let coverImage: String
+    let croppedCoverImage: String
 }
 
 struct UpdateRoomResponse: Decodable, Sendable {
@@ -75,12 +77,7 @@ struct EndRoomRequest: Encodable, Sendable {
 
 struct RoomViewersMutationRequest: Encodable, Sendable {
     let roomId: String
-    let id: String
 
-    init(roomId: String) {
-        self.roomId = roomId
-        self.id = roomId
-    }
 }
 
 struct UserRoomsResponse: Decodable, Sendable {
@@ -94,21 +91,29 @@ struct UserRoomsResponse: Decodable, Sendable {
         case rooms
         case data
         case results
+        case success
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.status = try? container.decode(String.self, forKey: .status)
-        self.count = try? container.decode(Int.self, forKey: .count)
-        
-        if let rooms = try? container.decode([RoomResponse].self, forKey: .rooms) {
+
+        // Yeni API: { success, data: { rooms: [...], pagination: {...} } }
+        if container.contains(.data),
+           let dataContainer = try? container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data),
+           let rooms = try? dataContainer.decode([RoomResponse].self, forKey: .rooms) {
             self.rooms = rooms
-        } else if let rooms = try? container.decode([RoomResponse].self, forKey: .data) {
+            self.count = rooms.count
+        // Eski API: { rooms: [...] } veya { results: [...] }
+        } else if let rooms = try? container.decode([RoomResponse].self, forKey: .rooms) {
             self.rooms = rooms
+            self.count = try? container.decode(Int.self, forKey: .count)
         } else if let rooms = try? container.decode([RoomResponse].self, forKey: .results) {
             self.rooms = rooms
+            self.count = rooms.count
         } else {
             self.rooms = []
+            self.count = 0
         }
     }
 }
@@ -148,7 +153,7 @@ struct RoomSingleResponse: Decodable, Sendable {
 
 struct RoomInviteRequest: Encodable, Sendable {
     let roomId: String
-    let username: String
+    let targetUserId: String
 }
 
 struct RoomMentionNotificationRequest: Encodable, Sendable {
@@ -166,6 +171,34 @@ struct RoomExploreResponse: Decodable, Sendable {
     let status: String?
     let currentPage: Int?
     let feed: RoomExploreFeed?
+    let rooms: [RoomResponse]
+    let pagination: RoomFeedPagination?
+
+    private enum CodingKeys: String, CodingKey { case status, currentPage, feed, data, rooms, pagination }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        if container.contains(.data) {
+            let data = try container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data)
+            rooms = try data.decode([RoomResponse].self, forKey: .rooms)
+            pagination = try data.decodeIfPresent(RoomFeedPagination.self, forKey: .pagination)
+            currentPage = pagination?.page
+            feed = nil
+        } else {
+            let legacyFeed = try container.decode(RoomExploreFeed.self, forKey: .feed)
+            feed = legacyFeed
+            rooms = legacyFeed.trending + legacyFeed.forYou
+            pagination = nil
+            currentPage = try container.decodeIfPresent(Int.self, forKey: .currentPage)
+        }
+    }
+}
+
+struct RoomFeedPagination: Decodable, Sendable {
+    let page: Int
+    let limit: Int
+    let total: Int
+    let totalPages: Int
 }
 
 struct RoomExploreFeed: Decodable, Sendable {
@@ -183,6 +216,7 @@ struct CreatePollRequest: Encodable, Sendable {
     let roomId: String
     let question: String
     let options: [String]
+    var thisMultiple: Bool = false
 }
 
 struct CreatePollResponse: Decodable, Sendable {
@@ -192,7 +226,7 @@ struct CreatePollResponse: Decodable, Sendable {
 
 struct VotePollRequest: Encodable, Sendable {
     let roomId: String
-    let optionId: Int
+    let optionIds: [Int]
 }
 
 struct VotePollResponse: Decodable, Sendable {

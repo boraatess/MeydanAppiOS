@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 
 struct EditRoomData: Hashable {
     let roomId: String
@@ -63,6 +64,11 @@ struct CreateRoomView: View {
     @State private var showPhotoOptions = false
     @State private var selectedImage: UIImage? = nil
     @State private var showImagePicker = false
+    @State private var showStockImagePicker = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var cropSource: RoomCropSource?
+    @State private var selectedPortraitImage: UIImage?
+    @State private var isLoadingPhoto = false
     @State private var showDatePicker = false
     @State private var showTimePicker = false
     @State private var showCategoryPicker = false
@@ -87,6 +93,24 @@ struct CreateRoomView: View {
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 16) {
                         photoSection
+                        if isLoadingPhoto {
+                            ProgressView("Görsel yükleniyor…")
+                                .tint(.white)
+                                .foregroundColor(.white)
+                        }
+                        if let portrait = selectedPortraitImage {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Keşfet görseli")
+                                    .font(.manrope(.medium, size: 14))
+                                    .foregroundColor(.white.opacity(0.7))
+                                Image(uiImage: portrait)
+                                    .resizable()
+                                    .aspectRatio(9 / 16, contentMode: .fit)
+                                    .frame(height: 160)
+                                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
                         
                         // Inputs
                         VStack(spacing: 12) {
@@ -112,7 +136,8 @@ struct CreateRoomView: View {
                                         title: title,
                                         date: selectedDate,
                                         categoryName: categoryText,
-                                        selectedImage: selectedImage
+                                        selectedImage: selectedImage,
+                                        portraitImage: selectedPortraitImage
                                     )
                                 case .edit(let data):
                                     didSave = await viewModel.updateRoom(
@@ -121,7 +146,8 @@ struct CreateRoomView: View {
                                         date: selectedDate,
                                         categoryName: categoryText,
                                         selectedImage: selectedImage,
-                                        existingImageURL: selectedImage == nil && !didRemoveExistingImage ? existingImageURL : nil
+                                        existingImageURL: selectedImage == nil && !didRemoveExistingImage ? existingImageURL : nil,
+                                        portraitImage: selectedPortraitImage
                                     )
                                 }
 
@@ -148,7 +174,7 @@ struct CreateRoomView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        .disabled(viewModel.isLoading)
+                        .disabled(viewModel.isLoading || isLoadingPhoto)
 
                         if let errorMessage = viewModel.errorMessage, !errorMessage.isEmpty {
                             Text(errorMessage)
@@ -193,8 +219,41 @@ struct CreateRoomView: View {
                 .transition(.opacity)
             }
         }
-        .sheet(isPresented: $showImagePicker) {
-            ImagePicker(image: $selectedImage)
+        .fullScreenCover(isPresented: $showStockImagePicker) {
+            StockImagePickerView { image in
+                selectedImage = image
+                selectedPortraitImage = nil
+                didRemoveExistingImage = true
+                viewModel.errorMessage = nil
+            }
+        }
+        .photosPicker(isPresented: $showImagePicker, selection: $selectedPhotoItem, matching: .images)
+        .task(id: selectedPhotoItem) {
+            guard let item = selectedPhotoItem else { return }
+            isLoadingPhoto = true
+            defer { isLoadingPhoto = false }
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self),
+                      let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else {
+                    throw NetworkError.serverError(message: "Görsel açılamadı. Lütfen başka bir fotoğraf seçin.")
+                }
+                guard !Task.isCancelled else { return }
+                cropSource = RoomCropSource(image: image)
+            } catch {
+                guard !Task.isCancelled else { return }
+                viewModel.errorMessage = "Görsel yüklenemedi. Lütfen tekrar deneyin."
+            }
+        }
+        .fullScreenCover(item: $cropSource, onDismiss: { selectedPhotoItem = nil }) { source in
+            RoomImageCropView(image: source.image, onCancel: {
+                cropSource = nil
+            }, onComplete: { crops in
+                selectedImage = crops.landscape
+                selectedPortraitImage = crops.portrait
+                didRemoveExistingImage = true
+                viewModel.errorMessage = nil
+                cropSource = nil
+            })
         }
         .preferredColorScheme(.dark)
         .onAppear {
@@ -241,14 +300,19 @@ struct CreateRoomView: View {
                 ZStack(alignment: .topTrailing) {
                     Image(uiImage: image)
                         .resizable()
-                        .aspectRatio(1.6, contentMode: .fill)
+                        .aspectRatio(3 / 2, contentMode: .fit)
                         .frame(maxWidth: .infinity)
                         .frame(height: 150)
                         .cornerRadius(22)
                         .clipped()
+                        .onTapGesture { showPhotoOptions = true }
+                        .accessibilityLabel("Ana sayfa ve profil görseli")
+                        .accessibilityAddTraits(.isButton)
                     
                     Button {
                         selectedImage = nil
+                        selectedPortraitImage = nil
+                        didRemoveExistingImage = true
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 24))
@@ -263,7 +327,7 @@ struct CreateRoomView: View {
                         case .success(let image):
                             image
                                 .resizable()
-                                .aspectRatio(1.6, contentMode: .fill)
+                                .aspectRatio(3 / 2, contentMode: .fit)
                         default:
                             ZStack {
                                 Color(hex: "#1B1B1B")
@@ -370,11 +434,8 @@ struct CreateRoomView: View {
                     }
                 }
                 popupOption(title: "Stok Görsel Seç", systemImage: "photo") {
-                    // This could also open a custom stock picker or just the image picker
-                    withAnimation {
-                        showPhotoOptions = false
-                        showImagePicker = true
-                    }
+                    showPhotoOptions = false
+                    showStockImagePicker = true
                 }
                 Button {
                     withAnimation { showPhotoOptions = false }

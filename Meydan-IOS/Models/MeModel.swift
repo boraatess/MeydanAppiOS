@@ -2,8 +2,18 @@ import Foundation
 
 // MARK: - /user/me Response Models
 struct MeResponse: Decodable, Sendable {
-    let status: String
+    let status: String?
     let user: MeUser
+    private enum CodingKeys: String, CodingKey { case status, user, data }
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        if container.contains(.data) {
+            user = try container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data).decode(MeUser.self, forKey: .user)
+        } else {
+            user = try container.decode(MeUser.self, forKey: .user)
+        }
+    }
 }
 struct MeUser: Decodable, Sendable {
     let id: String?
@@ -11,6 +21,9 @@ struct MeUser: Decodable, Sendable {
     let fullName: String?
     let username: String?
     let email: String?
+    let followersCount: Int?
+    let followingCount: Int?
+    let isOnboarded: Bool?
     let birthDate: String?
     let authProvider: String?
     let status: Int?
@@ -26,6 +39,32 @@ struct MeUser: Decodable, Sendable {
         case _id = "_id"
         case fullName, username, email, authProvider, status, confirmed, role, visible, profile, createdAt, updatedAt
         case birthDate = "birthday"
+        case emailVerified = "email_verified"
+        case followersCount = "followers_count"
+        case followingCount = "following_count"
+        case isOnboarded = "is_onboarded"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(String.self, forKey: .id)
+        _id = try container.decodeIfPresent(String.self, forKey: ._id)
+        fullName = try container.decodeIfPresent(String.self, forKey: .fullName)
+        username = try container.decodeIfPresent(String.self, forKey: .username)
+        email = try container.decodeIfPresent(String.self, forKey: .email)
+        birthDate = try container.decodeIfPresent(String.self, forKey: .birthDate)
+        authProvider = try container.decodeIfPresent(String.self, forKey: .authProvider)
+        status = try container.decodeIfPresent(Int.self, forKey: .status)
+        role = try container.decodeIfPresent(Int.self, forKey: .role)
+        visible = try container.decodeIfPresent(Int.self, forKey: .visible)
+        createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+        updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
+        followersCount = try container.decodeIfPresent(Int.self, forKey: .followersCount)
+        followingCount = try container.decodeIfPresent(Int.self, forKey: .followingCount)
+        isOnboarded = try container.decodeIfPresent(Bool.self, forKey: .isOnboarded)
+        confirmed = try container.decodeIfPresent(Bool.self, forKey: .emailVerified)
+            ?? container.decodeIfPresent(Bool.self, forKey: .confirmed)
+        profile = try container.decodeIfPresent(MeUserProfile.self, forKey: .profile) ?? MeUserProfile(from: decoder)
     }
 
     var resolvedId: String? {
@@ -50,7 +89,8 @@ struct MeUserProfile: Decodable, Sendable {
         avatar = try? container.decode(String.self, forKey: .avatar)
         followers = try? container.decode([UserRelationshipReference].self, forKey: .followers)
         following = try? container.decode([UserRelationshipReference].self, forKey: .following)
-        hobbies = try? container.decode([String].self, forKey: .hobbies)
+        hobbies = try container.decodeIfPresent([UserRelationshipReference].self, forKey: .hobbies)?
+            .map(\.id).filter { !$0.isEmpty }
     }
 }
 
@@ -75,6 +115,13 @@ struct UserRelationshipReference: Decodable, Sendable, Equatable {
     }
 }
 
+// MARK: - /streamers/favorites/toggle Response Model
+struct FavoriteToggleResponse: Decodable, Sendable {
+    let status: String?
+    let message: String?
+    let isFavorite: Bool?
+}
+
 // MARK: - /user/my-favorites Response Models
 struct FavoriteStreamersResponse: Decodable, Sendable {
     let status: String?
@@ -83,6 +130,7 @@ struct FavoriteStreamersResponse: Decodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case status
         case favorites
+        case streamers
         case users
         case results
         case data
@@ -97,11 +145,27 @@ struct FavoriteStreamersResponse: Decodable, Sendable {
 
         let container = try decoder.container(keyedBy: CodingKeys.self)
         status = try? container.decode(String.self, forKey: .status)
-        favorites = (try? container.decode([FavoriteStreamerResponse].self, forKey: .favorites))
-            ?? (try? container.decode([FavoriteStreamerResponse].self, forKey: .users))
-            ?? (try? container.decode([FavoriteStreamerResponse].self, forKey: .results))
-            ?? (try? container.decode([FavoriteStreamerResponse].self, forKey: .data))
-            ?? []
+
+        // Yeni API: { data: { streamers: [...], total, page, ... } }
+        if container.contains(.data) {
+            if let list = try? container.decode([FavoriteStreamerResponse].self, forKey: .data) {
+                favorites = list
+            } else {
+                let dataContainer = try container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data)
+                favorites = try dataContainer.decode([FavoriteStreamerResponse].self, forKey: .streamers)
+            }
+        // Eski formatlar
+        } else if let list = try? container.decode([FavoriteStreamerResponse].self, forKey: .favorites) {
+            favorites = list
+        } else if let list = try? container.decode([FavoriteStreamerResponse].self, forKey: .streamers) {
+            favorites = list
+        } else if let list = try? container.decode([FavoriteStreamerResponse].self, forKey: .users) {
+            favorites = list
+        } else if let list = try? container.decode([FavoriteStreamerResponse].self, forKey: .results) {
+            favorites = list
+        } else {
+            favorites = []
+        }
     }
 }
 

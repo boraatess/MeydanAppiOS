@@ -28,9 +28,8 @@ struct RoomCardView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 RemoteOrAssetImage(source: room.imageUrl, fallbackSystemImage: "photo")
-                    .aspectRatio(1.0, contentMode: .fill)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 220)
+                    .frame(height: BroadcastCardLayout.height)
                     .clipShape(RoundedRectangle(cornerRadius: 24))
                     .overlay(
                         LinearGradient(

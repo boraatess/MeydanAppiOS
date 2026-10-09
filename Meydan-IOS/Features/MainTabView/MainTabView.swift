@@ -76,6 +76,14 @@ struct MainTabView: View {
             selectedTab = .home
             navigationSession = UUID()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openOwnProfile)) { _ in
+            homePath = NavigationPath()
+            discoverPath = NavigationPath()
+            profilePath = []
+            previousTab = .profile
+            selectedTab = .profile
+            navigationSession = UUID()
+        }
         .task {
             await notificationBadge.refresh()
         }

@@ -11,6 +11,7 @@ struct EmptyParameters: Encodable, Sendable {}
 
 struct SetHobbiesRequest: Encodable, Sendable {
     let hobbies: [String]
+    enum CodingKeys: String, CodingKey { case hobbies = "hobby_ids" }
 }
 
 @MainActor
@@ -23,13 +24,13 @@ final class HobbiesService: HobbiesServiceProtocol {
 
     // MARK: - Public API
     func setHobbies(request: SetHobbiesRequest, token: String) async throws -> Empty {
-        let url = "\(baseURL)/hobbies/set-hobbies"
-        return try await performRequest(url: url, method: .post, parameters: request, token: token)
+        let url = "\(baseURL)/user/set-hobbies"
+        return try await performRequest(url: url, method: .put, parameters: request, token: token)
     }
 
     func fetchAllHobbies() async throws -> HobbiesResponse {
         let url = "\(baseURL)/hobbies/all"
-        return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none, token: nil)
+        return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none, token: TokenStorage.shared.token)
     }
 
     // MARK: - Private Helpers (Alamofire)
@@ -46,17 +47,17 @@ final class HobbiesService: HobbiesServiceProtocol {
             let request: DataRequest
             if method == .get {
                 // GET: never send a body
-                request = AF.request(url, method: .get, headers: headers)
+                request = APIClient.session.request(url, method: .get, headers: headers)
             } else if let parameters {
                 // Non-GET with body
-                request = AF.request(url,
+                request = APIClient.session.request(url,
                                      method: method,
                                      parameters: parameters,
                                      encoder: JSONParameterEncoder.default,
                                      headers: headers)
             } else {
                 // Non-GET without parameters
-                request = AF.request(url, method: method, headers: headers)
+                request = APIClient.session.request(url, method: method, headers: headers)
             }
 
             // Detailed Logging

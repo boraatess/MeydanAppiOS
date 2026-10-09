@@ -15,7 +15,7 @@ final class ReportService: ReportServiceProtocol {
     private init() {}
 
     func sendReport(request: SendReportRequest) async throws -> EmptyResponse {
-        let url = "\(baseURL)/report/send"
+        let url = "\(baseURL)/report"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
@@ -35,7 +35,7 @@ final class ReportService: ReportServiceProtocol {
         try await withCheckedThrowingContinuation { continuation in
             let request: DataRequest
             if method == .get {
-                request = AF.request(
+                request = APIClient.session.request(
                     url,
                     method: .get,
                     parameters: parameters,
@@ -43,7 +43,7 @@ final class ReportService: ReportServiceProtocol {
                     headers: buildHeaders()
                 )
             } else if let parameters {
-                request = AF.request(
+                request = APIClient.session.request(
                     url,
                     method: method,
                     parameters: parameters,
@@ -51,7 +51,7 @@ final class ReportService: ReportServiceProtocol {
                     headers: buildHeaders()
                 )
             } else {
-                request = AF.request(url, method: method, headers: buildHeaders())
+                request = APIClient.session.request(url, method: method, headers: buildHeaders())
             }
 
             print("DEBUG: [\(method.rawValue)] \(url)")

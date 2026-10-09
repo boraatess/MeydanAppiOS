@@ -1,5 +1,6 @@
 import Foundation
 import Alamofire
+import FirebaseMessaging
 
 @MainActor
 protocol NotificationServiceProtocol: Sendable {
@@ -20,12 +21,12 @@ final class NotificationService: NotificationServiceProtocol {
     private init() {}
 
     func subscribeFCM(request: FCMSubscribeRequest) async throws -> NotificationActionResponse {
-        let url = "\(baseURL)/user/subscribe"
+        let url = "\(baseURL)/notifications/subscribe"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
     func fetchNotifications() async throws -> NotificationsListResponse {
-        let url = "\(baseURL)/user/notifications"
+        let url = "\(baseURL)/notifications?page=1&limit=20"
         return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
     }
 
@@ -35,18 +36,19 @@ final class NotificationService: NotificationServiceProtocol {
     }
 
     func markAllAsRead() async throws -> NotificationActionResponse {
-        let url = "\(baseURL)/user/notifications/read"
-        return try await performRequest(url: url, method: .put, parameters: Optional<EmptyParameters>.none)
+        let url = "\(baseURL)/notifications/mark-read"
+        let token = try await Messaging.messaging().token()
+        return try await performRequest(url: url, method: .patch, parameters: FCMSubscribeRequest(fcmToken: token))
     }
 
     func subscribeRoom(request: RoomNotificationRequest) async throws -> NotificationActionResponse {
-        let url = "\(baseURL)/user/notification/subscribe-room"
-        return try await performRequest(url: url, method: .post, parameters: request)
+        let url = "\(baseURL)/rooms/\(request.roomId)/reminder/toggle"
+        return try await performRequest(url: url, method: .post, parameters: Optional<EmptyParameters>.none)
     }
 
     func unsubscribeRoom(request: RoomNotificationRequest) async throws -> NotificationActionResponse {
-        let url = "\(baseURL)/user/notification/unsubscribe-room"
-        return try await performRequest(url: url, method: .post, parameters: request)
+        let url = "\(baseURL)/rooms/\(request.roomId)/reminder/toggle"
+        return try await performRequest(url: url, method: .post, parameters: Optional<EmptyParameters>.none)
     }
 
     private func buildHeaders() -> HTTPHeaders {
@@ -65,7 +67,7 @@ final class NotificationService: NotificationServiceProtocol {
         try await withCheckedThrowingContinuation { continuation in
             let request: DataRequest
             if method == .get {
-                request = AF.request(
+                request = APIClient.session.request(
                     url,
                     method: .get,
                     parameters: parameters,
@@ -73,7 +75,7 @@ final class NotificationService: NotificationServiceProtocol {
                     headers: buildHeaders()
                 )
             } else if let parameters {
-                request = AF.request(
+                request = APIClient.session.request(
                     url,
                     method: method,
                     parameters: parameters,
@@ -81,7 +83,7 @@ final class NotificationService: NotificationServiceProtocol {
                     headers: buildHeaders()
                 )
             } else {
-                request = AF.request(url, method: method, headers: buildHeaders())
+                request = APIClient.session.request(url, method: method, headers: buildHeaders())
             }
 
             print("DEBUG: [\(method.rawValue)] \(url)")

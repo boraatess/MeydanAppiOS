@@ -114,8 +114,13 @@ class BirthdayViewModel: ObservableObject {
                 
                 if let token = response.token, !token.isEmpty {
                     try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken)
-                    authManager.login(token: token)
+                    try authManager.login(token: token, refreshToken: response.refreshToken)
                     
+                    if response.emailVerified == false {
+                        authFlowState.navigate(to: .activationOTP(email: data.email))
+                        isLoading = false
+                        return
+                    }
                     // Fetch profile to check state
                     let me = try await AuthService().getMe()
                     let user = me.user
@@ -135,7 +140,7 @@ class BirthdayViewModel: ObservableObject {
                 // CASE 2: Existing user profile completion
                 
                 /*
-                let request = UpdateBirthDateRequest(profile: .init(birthDate: dateString))
+                let request = UpdateBirthDateRequest(birthday: dateString)
                 _ = try await authService.updateBirthDate(request: request)
                 */
                 

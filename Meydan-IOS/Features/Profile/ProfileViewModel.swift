@@ -167,8 +167,8 @@ class ProfileViewModel: ObservableObject {
                 username: user.username ?? "user",
                 bio: user.profile?.bio ?? "Henüz bir biyografi eklemedin.",
                 streamCount: 0,
-                followersCount: user.profile?.followers?.count ?? 0,
-                followingCount: user.profile?.following?.count ?? 0,
+                followersCount: user.followersCount ?? user.profile?.followers?.count ?? 0,
+                followingCount: user.followingCount ?? user.profile?.following?.count ?? 0,
                 profileImageURL: user.profile?.avatar ?? "",
                 email: user.email ?? ""
             )
