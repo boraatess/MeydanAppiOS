@@ -60,19 +60,26 @@ struct VerificationCodeView: View {
                             .font(.manrope(.light, size: 12))
                         Text("Tekrar gönder.")
                             .font(.manrope(.medium, size: 12))
-                            .foregroundColor(.redError)
+                            .foregroundColor(viewModel.canResend ? .redError : .grayMedium)
                     }
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .disabled(viewModel.isLoading)
-                .foregroundColor(viewModel.isLoading ? .grayMedium : .whiteLight)
+                .disabled(!viewModel.canResend)
+                .foregroundColor(viewModel.canResend ? .whiteLight : .grayMedium)
                 
                 // Hata Mesajı
                 if let errorMessage = viewModel.errorMessage {
                     Text(errorMessage)
                         .foregroundColor(.red)
                         .font(.caption)
+                }
+
+                if let resendSuccessMessage = viewModel.resendSuccessMessage {
+                    Text(resendSuccessMessage)
+                        .foregroundColor(.green)
+                        .font(.caption)
+                        .multilineTextAlignment(.center)
                 }
                 
                 Spacer()
@@ -216,5 +223,3 @@ struct CircularTimerView: View {
         )
     )
 }
-
-

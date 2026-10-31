@@ -2,6 +2,8 @@ import SwiftUI
 
 struct DeleteAccountView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var authManager: AuthenticationManager
+    @EnvironmentObject private var appFlowState: AppFlowState
     @StateObject private var viewModel = DeleteAccountViewModel()
     
     var body: some View {
@@ -24,7 +26,11 @@ struct DeleteAccountView: View {
                         }
                     )
                 } else {
-                    DeleteFinalStep(onClose: { dismiss() })
+                    DeleteFinalStep(onClose: {
+                        dismiss()
+                        authManager.logout()
+                        appFlowState.navigate(to: .auth)
+                    })
                 }
             }
             .padding(.top, 64)
@@ -35,7 +41,11 @@ struct DeleteAccountView: View {
                     Button {
                         if viewModel.step == 1 { dismiss() } 
                         else if viewModel.step == 2 { viewModel.step = 1 } 
-                        else { dismiss() }
+                        else {
+                            dismiss()
+                            authManager.logout()
+                            appFlowState.navigate(to: .auth)
+                        }
                     } label: {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 20, weight: .bold))
@@ -217,6 +227,17 @@ private struct DeleteFinalStep: View {
                 RoundedRectangle(cornerRadius: 24)
                     .fill(Color.white.opacity(0.05))
             )
+            .padding(.horizontal, 24)
+            
+            Button(action: onClose) {
+                Text("Giriş Ekranına Dön")
+                    .font(.manrope(.bold, size: 16))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color.branding)
+                    .cornerRadius(12)
+            }
             .padding(.horizontal, 24)
         }
     }

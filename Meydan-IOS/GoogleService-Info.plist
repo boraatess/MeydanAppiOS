@@ -33,6 +33,6 @@
 	<key>GOOGLE_APP_ID</key>
 	<string>1:970862821948:ios:2f5ba15ea12fd3645db939</string>
 	<key>DATABASE_URL</key>
-	<string>https://meydan-af935-default-rtdb.europe-west1.firebasedatabase.app</string>
+	<string>https://meydan-new.europe-west1.firebasedatabase.app</string>
 </dict>
 </plist>

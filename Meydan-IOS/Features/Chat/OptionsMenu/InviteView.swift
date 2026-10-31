@@ -6,6 +6,7 @@ struct InviteView: View {
     @StateObject private var suggestionViewModel = SearchViewModel()
     @State private var searchText: String = ""
     @State private var selectedSuggestionUsername: String?
+    @FocusState private var isUsernameFocused: Bool
     
     var body: some View {
         VStack(spacing: 0) {
@@ -29,13 +30,8 @@ struct InviteView: View {
             .padding(.top, 24)
             .padding(.bottom, 20)
             
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 14) {
-                    inviteInputRow
-
-                    inviteSuggestionsView
-
-                    shareRow
+            VStack(spacing: 10) {
+                inviteInputRow
                     
                     if let errorMessage = viewModel.inviteErrorMessage {
                         Text(errorMessage)
@@ -45,19 +41,31 @@ struct InviteView: View {
                     }
                     
                     if let successMessage = viewModel.inviteSuccessMessage {
-                        Text(successMessage)
+                        Label(successMessage, systemImage: "checkmark.circle.fill")
                             .font(.manrope(.medium, size: 13))
                             .foregroundColor(.green)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                }
             }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 14)
+
+            if showsSuggestions {
+                ScrollView(.vertical, showsIndicators: false) {
+                    inviteSuggestionsView
+                }
+                .frame(maxHeight: suggestionViewModel.isLoading ? 64 : min(CGFloat(filteredSuggestionPeople.prefix(5).count) * 64 + 8, 220))
+                .scrollDismissesKeyboard(.interactively)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 14)
+            }
+
+            shareRow
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
         }
         .frame(maxWidth: 380)
-        .frame(maxHeight: 220)
-        .background(Color(hex: "#121212"))
+        .background(Color(hex: "#1B1B1B"))
         .cornerRadius(24)
         .padding(.horizontal, 16)
         .onAppear {
@@ -65,7 +73,7 @@ struct InviteView: View {
         }
         .onChange(of: viewModel.inviteSuccessMessage) { message in
             if message != nil {
-                searchText = ""
+                isUsernameFocused = false
                 suggestionViewModel.reset()
             }
         }
@@ -85,6 +93,9 @@ struct InviteView: View {
     private var inviteInputRow: some View {
         HStack(spacing: 12) {
             TextField("Kullanıcı adı ile davet et", text: $searchText)
+                .focused($isUsernameFocused)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .disabled(viewModel.isInvitingUser)
                 .font(.manrope(.medium, size: 16))
                 .foregroundColor(.white)
                 .textInputAutocapitalization(.never)
@@ -133,7 +144,10 @@ struct InviteView: View {
                 Spacer()
                 
                 Image("share")
-                    .font(.system(size: 22, weight: .medium))
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 24, height: 24)
                     .foregroundColor(.white)
             }
             .padding(.horizontal, 18)
@@ -146,9 +160,7 @@ struct InviteView: View {
 
     @ViewBuilder
     private var inviteSuggestionsView: some View {
-        let normalizedQuery = SearchDataHelper.normalizeQuery(searchText.replacingOccurrences(of: "@", with: ""))
-
-        if !normalizedQuery.isEmpty {
+        if showsSuggestions {
             VStack(alignment: .leading, spacing: 8) {
                 if suggestionViewModel.isLoading {
                     HStack(spacing: 10) {
@@ -161,7 +173,6 @@ struct InviteView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
                 } else if !filteredSuggestionPeople.isEmpty {
-                    ScrollView(.vertical, showsIndicators: false) {
                         VStack(spacing: 8) {
                             ForEach(filteredSuggestionPeople.prefix(5)) { person in
                                 InviteSuggestionRow(person: person) {
@@ -173,8 +184,6 @@ struct InviteView: View {
                                 }
                             }
                         }
-                    }
-                    .frame(maxHeight: 260)
                 }
             }
             .padding(8)
@@ -185,6 +194,11 @@ struct InviteView: View {
                     .stroke(Color.white.opacity(0.06), lineWidth: 1)
             )
         }
+    }
+
+    private var showsSuggestions: Bool {
+        !normalizedUsername(searchText).isEmpty
+            && (suggestionViewModel.isLoading || !filteredSuggestionPeople.isEmpty)
     }
 
     private var filteredSuggestionPeople: [FavoriteStreamer] {

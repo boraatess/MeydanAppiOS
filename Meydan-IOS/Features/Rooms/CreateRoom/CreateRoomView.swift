@@ -98,19 +98,6 @@ struct CreateRoomView: View {
                                 .tint(.white)
                                 .foregroundColor(.white)
                         }
-                        if let portrait = selectedPortraitImage {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("Keşfet görseli")
-                                    .font(.manrope(.medium, size: 14))
-                                    .foregroundColor(.white.opacity(0.7))
-                                Image(uiImage: portrait)
-                                    .resizable()
-                                    .aspectRatio(9 / 16, contentMode: .fit)
-                                    .frame(height: 160)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12))
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
                         
                         // Inputs
                         VStack(spacing: 12) {

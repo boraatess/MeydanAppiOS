@@ -1,5 +1,7 @@
 import Foundation
 import KeychainAccess
+import FirebaseAuth
+import FirebaseCore
 
 @MainActor
 class AuthenticationManager: ObservableObject {
@@ -31,6 +33,10 @@ class AuthenticationManager: ObservableObject {
 
     /// Token'ı Keychain'den siler ve çıkış yapmış durumuna geçer.
     func logout() {
+        if FirebaseApp.app() != nil {
+            do { try Auth.auth().signOut() }
+            catch { print("Firebase oturumu kapatılamadı: \(error.localizedDescription)") }
+        }
         do {
             try keychain.remove(tokenKey)
             BlockedUsersStore.shared.reset()

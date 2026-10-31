@@ -15,7 +15,7 @@ protocol AuthServiceProtocol {
     func verifyResetCode(request: VerifyResetCodeRequest) async throws -> VerifyResetCodeResponse
     func resetPassword(request: ResetPasswordRequest) async throws -> Empty
     func confirmMail(request: ConfirmMailRequest) async throws -> ConfirmMailResponse
-    func resendConfirmMail(request: ResendConfirmMailRequest) async throws -> Empty
+    func resendConfirmMail(request: ResendConfirmMailRequest) async throws -> ResendConfirmMailResponse
     func getMe() async throws -> MeResponse
     func updateBirthDate(request: UpdateBirthDateRequest) async throws -> Empty
     func updateProfile(request: UpdateProfileRequest) async throws -> Empty
@@ -113,7 +113,7 @@ class AuthService: NSObject, AuthServiceProtocol {
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
-    func resendConfirmMail(request: ResendConfirmMailRequest) async throws -> Empty {
+    func resendConfirmMail(request: ResendConfirmMailRequest) async throws -> ResendConfirmMailResponse {
         let url = "\(baseURL)/auth/resend-otp"
         return try await performRequest(url: url, method: .post, parameters: request)
     }
@@ -207,6 +207,14 @@ class AuthService: NSObject, AuthServiceProtocol {
                 case .success(let data):
                     do {
                         let decoded = try JSONDecoder().decode(T.self, from: data)
+                        #if DEBUG
+                        if let authResponse = decoded as? LoginResponse {
+                            print("DEBUG: [AUTH RESPONSE] \(url)")
+                            print("DEBUG: [FIREBASE TOKEN CHECK] \(AuthDebugLog.presence(authResponse.firebaseToken))")
+                            print("DEBUG: [ACCESS TOKEN CHECK] \(AuthDebugLog.presence(authResponse.token))")
+                            print("DEBUG: [REFRESH TOKEN CHECK] \(AuthDebugLog.presence(authResponse.refreshToken))")
+                        }
+                        #endif
                         continuation.resume(returning: decoded)
                     } catch {
                         #if DEBUG
@@ -258,6 +266,14 @@ class AuthService: NSObject, AuthServiceProtocol {
                 case .success(let data):
                     do {
                         let decoded = try JSONDecoder().decode(T.self, from: data)
+                        #if DEBUG
+                        if let authResponse = decoded as? LoginResponse {
+                            print("DEBUG: [AUTH RESPONSE] \(url)")
+                            print("DEBUG: [FIREBASE TOKEN CHECK] \(AuthDebugLog.presence(authResponse.firebaseToken))")
+                            print("DEBUG: [ACCESS TOKEN CHECK] \(AuthDebugLog.presence(authResponse.token))")
+                            print("DEBUG: [REFRESH TOKEN CHECK] \(AuthDebugLog.presence(authResponse.refreshToken))")
+                        }
+                        #endif
                         continuation.resume(returning: decoded)
                     } catch {
                         #if DEBUG
@@ -305,4 +321,3 @@ extension UIApplication {
         return topController
     }
 }
-

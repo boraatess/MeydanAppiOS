@@ -27,19 +27,37 @@ final class PushNotificationManager: ObservableObject {
         }
     }
 
-    func requestPermissionAndRegister() async {
+    func requestPermissionAndRegister(openSettingsIfDenied: Bool = false) async {
+        let center = UNUserNotificationCenter.current()
+        var settings = await center.notificationSettings()
         do {
-            let granted = try await UNUserNotificationCenter.current()
-                .requestAuthorization(options: [.alert, .badge, .sound])
-            permissionGranted = granted
-            if granted {
-                await UIApplication.shared.registerForRemoteNotifications()
-                if let token = try? await Messaging.messaging().token() {
-                    updateFCMToken(token)
-                }
+            if settings.authorizationStatus == .notDetermined {
+                _ = try await center.requestAuthorization(options: [.alert, .badge, .sound])
+                settings = await center.notificationSettings()
             }
+            permissionGranted = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
+            guard permissionGranted else {
+                if openSettingsIfDenied, settings.authorizationStatus == .denied,
+                   let url = URL(string: UIApplication.openSettingsURLString) {
+                    await UIApplication.shared.open(url)
+                }
+                return
+            }
+            UIApplication.shared.registerForRemoteNotifications()
+            // FCM needs the APNs token. The delegate resumes registration when it arrives.
+            guard Messaging.messaging().apnsToken != nil else { return }
+            fcmToken = try await Messaging.messaging().token()
+            await syncTokenWithBackend()
         } catch {
-            print("DEBUG: Bildirim izni alınamadı: \(error.localizedDescription)")
+            print("DEBUG: Bildirim kaydı tamamlanamadı: \(error.localizedDescription)")
+        }
+    }
+
+    func refreshPermissionAndRegistration() async {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        permissionGranted = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
+        if permissionGranted {
+            await requestPermissionAndRegister()
         }
     }
 
@@ -49,7 +67,8 @@ final class PushNotificationManager: ObservableObject {
 
         do {
             let request = FCMSubscribeRequest(fcmToken: token)
-            _ = try await notificationService.subscribeFCM(request: request)
+            let response = try await notificationService.subscribeFCM(request: request)
+            try validateRoomSubscription(response)
             print("DEBUG: FCM token backend'e kaydedildi.")
         } catch {
             print("DEBUG: FCM token kaydı başarısız: \(error.localizedDescription)")
@@ -61,17 +80,22 @@ final class PushNotificationManager: ObservableObject {
     }
 
     func subscribeToRoom(roomId: String) async throws {
-        let token = try await resolveFCMToken()
-        let request = RoomNotificationRequest(fcmToken: token, roomId: roomId)
-        _ = try await notificationService.subscribeRoom(request: request)
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        permissionGranted = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
+        guard permissionGranted else {
+            throw NetworkError.serverError(message: "Bildirim izni kapalı. Ayarlar'dan Meydan bildirimlerine izin verin.")
+        }
+        let request = RoomNotificationRequest(fcmToken: "", roomId: roomId)
+        let response = try await notificationService.subscribeRoom(request: request)
+        try validateRoomSubscription(response)
         subscribedRoomIds.insert(roomId)
         persistSubscribedRooms()
     }
 
     func unsubscribeFromRoom(roomId: String) async throws {
-        let token = try await resolveFCMToken()
-        let request = RoomNotificationRequest(fcmToken: token, roomId: roomId)
-        _ = try await notificationService.unsubscribeRoom(request: request)
+        let request = RoomNotificationRequest(fcmToken: "", roomId: roomId)
+        let response = try await notificationService.unsubscribeRoom(request: request)
+        try validateRoomSubscription(response)
         subscribedRoomIds.remove(roomId)
         persistSubscribedRooms()
     }
@@ -93,6 +117,12 @@ final class PushNotificationManager: ObservableObject {
         fcmToken = token
         await syncTokenWithBackend()
         return token
+    }
+
+    private func validateRoomSubscription(_ response: NotificationActionResponse) throws {
+        guard response.success != false else {
+            throw NetworkError.serverError(message: response.message ?? "Bildirim tercihi güncellenemedi.")
+        }
     }
 
     private func loadSubscribedRooms() {

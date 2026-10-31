@@ -47,7 +47,7 @@ struct RegisterView: View {
                             }
                             
                             // Parola Tekrar Alanı
-                            AuthTextField(placeholder: "Parola", text: $viewModel.confirmPassword, isSecure: true, errorMessage: viewModel.confirmPasswordError)
+                            AuthTextField(placeholder: "Parola (Tekrar)", text: $viewModel.confirmPassword, isSecure: true, errorMessage: viewModel.confirmPasswordError)
                         }
                         .padding(.horizontal, 32)
                         

@@ -4,7 +4,7 @@ struct CreatePollView: View {
     @ObservedObject var viewModel: ChatViewModel
     @State private var question: String = ""
     @State private var options: [String] = ["", ""]
-    @State private var allowMultipleAnswers: Bool = true
+    @State private var allowMultipleAnswers: Bool = false
     @FocusState private var focusedField: Int?
     
     var body: some View {
@@ -108,12 +108,11 @@ struct CreatePollView: View {
 
                     // Gönder Butonu
                     Button(action: {
-                        guard viewModel.startPoll(question: question, options: options) else { return }
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                            viewModel.showCreatePollSheet = false
+                        Task {
+                            await viewModel.startPoll(question: question, options: options, thisMultiple: allowMultipleAnswers)
                         }
                     }) {
-                        Text("Gönder")
+                        Text(viewModel.isCreatingPoll ? "Gönderiliyor…" : "Gönder")
                             .font(.manrope(.bold, size: 16))
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
@@ -121,6 +120,7 @@ struct CreatePollView: View {
                             .background(Color.branding)
                             .cornerRadius(12)
                     }
+                    .disabled(viewModel.isCreatingPoll)
                     .padding(.top, 12)
                     .padding(.bottom, 32)
                 }

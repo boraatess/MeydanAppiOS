@@ -44,7 +44,7 @@ struct PersonalInfoView: View {
                         if isEditing {
                             Task {
                                 await viewModel.updateProfile()
-                                if viewModel.errorMessage == nil {
+                                if viewModel.errorMessage == nil && viewModel.usernameErrorMessage == nil {
                                     withAnimation { isEditing = false }
                                 }
                             }
@@ -97,7 +97,15 @@ struct PersonalInfoView: View {
                         // Form Fields
                         VStack(spacing: 20) {
                             InfoEditField(label: "Ad Soyad", value: $viewModel.name, isEditing: isEditing)
-                            InfoEditField(label: "Kullanıcı Adı", value: $viewModel.username, isEditing: isEditing)
+                            VStack(alignment: .leading, spacing: 8) {
+                                InfoEditField(label: "Kullanıcı Adı", value: $viewModel.username, isEditing: isEditing)
+                                if let message = viewModel.usernameErrorMessage {
+                                    Text(message)
+                                        .font(.manrope(.medium, size: 14))
+                                        .foregroundColor(.red.opacity(0.9))
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                            }
                             InfoEditField(label: "Biyografi", value: $viewModel.bio, isEditing: isEditing, isMultiline: true, characterLimit: PersonalInfoViewModel.bioCharacterLimit)
                             BirthDateField(
                                 label: "Doğum Tarihi",

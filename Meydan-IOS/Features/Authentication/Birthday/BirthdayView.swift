@@ -70,7 +70,7 @@ struct BirthdayView: View {
                             .foregroundColor(.red)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 18)
-                            .frame(height: 30)
+                            .fixedSize(horizontal: false, vertical: true)
                         
                     } else {
                         Spacer().frame(height: 30)

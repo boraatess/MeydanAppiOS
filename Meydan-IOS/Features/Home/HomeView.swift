@@ -78,6 +78,10 @@ struct HomeView: View {
                                     username: room.creatorUsername
                                 )
                             )
+                        },
+                        onRoomOptionsTap: { room in
+                            selectedRoom = room
+                            withAnimation { showOptions = true }
                         }
                     )
                 } else if let errorMessage = viewModel.errorMessage, visibleRooms.isEmpty {
@@ -89,8 +93,8 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            VStack(alignment: .leading, spacing: 16) {
+                        LazyVStack(alignment: .leading, spacing: 16) {
+                            LazyVStack(alignment: .leading, spacing: 16) {
                                 ForEach(Array(visibleRooms.enumerated()), id: \.element.id) { index, room in
                                     if index == 0 {
                                         AdMobNativeAdCardView(adUnitID: AdMobConfig.homeNativeAdUnitID)
@@ -122,6 +126,16 @@ struct HomeView: View {
                                         AdMobNativeAdCardView(adUnitID: AdMobConfig.homeNativeAdUnitID)
                                             .padding(.horizontal, 20)
                                     }
+                                }
+                            }
+                            if viewModel.hasMorePages {
+                                if let error = viewModel.loadMoreError {
+                                    Text(error).foregroundColor(.red)
+                                    Button("Tekrar Dene") { Task { await viewModel.loadNextPage() } }
+                                } else {
+                                    ProgressView()
+                                        .tint(.white)
+                                        .task(id: viewModel.pagination?.page) { await viewModel.loadNextPage() }
                                 }
                             }
                         }
@@ -164,6 +178,20 @@ struct HomeView: View {
                 Button("Tamam", role: .cancel) { roomAccessError = nil }
             } message: {
                 Text(roomAccessError ?? "")
+            }
+            .alert("Bildirim Açılamadı", isPresented: Binding(
+                get: { viewModel.roomNotificationError != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        viewModel.roomNotificationError = nil
+                    }
+                }
+            )) {
+                Button("Tamam", role: .cancel) {
+                    viewModel.roomNotificationError = nil
+                }
+            } message: {
+                Text(viewModel.roomNotificationError ?? "")
             }
             .navigationDestination(for: String.self) { destination in
                 if destination == "Favorites" {
@@ -221,7 +249,7 @@ struct HomeView: View {
             }
             .sheet(isPresented: $viewModel.showShareSheet) {
                 if let url = viewModel.shareURL {
-                    ShareActivityView(items: [url])
+                    ShareActivityView(items: [ShareMessage.room(title: selectedRoom?.title ?? "", url: url)])
                 }
             }
         }

@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PollVoteView: View {
     @ObservedObject var viewModel: ChatViewModel
-    @State private var selectedOption: Int? = nil
+    @State private var selectedOptions: Set<Int> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -31,9 +31,19 @@ struct PollVoteView: View {
                     .font(.manrope(.medium, size: 20))
                     .foregroundColor(.white)
                 
+                if let error = viewModel.pollSyncError ?? viewModel.pollVoteSyncError {
+                    Text(error).font(.footnote).foregroundColor(.red)
+                }
                 VStack(spacing: 16) {
                     ForEach(0..<viewModel.activePollOptions.count, id: \.self) { index in
-                        Button(action: { selectedOption = index }) {
+                        Button(action: {
+                            if viewModel.allowsMultiplePollAnswers {
+                                if selectedOptions.contains(index) { selectedOptions.remove(index) }
+                                else { selectedOptions.insert(index) }
+                            } else {
+                                selectedOptions = [index]
+                            }
+                        }) {
                             HStack {
                                 Text(viewModel.activePollOptions[index])
                                     .font(.manrope(.medium, size: 16))
@@ -41,11 +51,11 @@ struct PollVoteView: View {
                             }
                             .padding(.horizontal, 12)
                             .frame(height: 56)
-                            .background(selectedOption == index ? Color.branding.opacity(0.2) : Color(hex: "#363636"))
+                            .background(selectedOptions.contains(index) ? Color.branding.opacity(0.2) : Color(hex: "#363636"))
                             .cornerRadius(12)
                             .overlay(
                                 RoundedRectangle(cornerRadius: 16)
-                                    .stroke(selectedOption == index ? Color.branding : Color.clear, lineWidth: 1)
+                                    .stroke(selectedOptions.contains(index) ? Color.branding : Color.clear, lineWidth: 1)
                             )
                             .foregroundColor(.white)
                         }
@@ -70,22 +80,17 @@ struct PollVoteView: View {
                     .padding(.top, 8)
                 } else {
                     Button(action: {
-                        if let index = selectedOption {
-                            viewModel.vote(optionIndex: index)
-                            withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                                viewModel.showPollVoteSheet = false
-                            }
-                        }
+                        viewModel.vote(optionIndices: selectedOptions)
                     }) {
-                        Text("Gönder")
+                        Text(viewModel.isVoting ? "Gönderiliyor…" : "Gönder")
                             .font(.manrope(.bold, size: 18))
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
-                            .background(selectedOption != nil ? Color.branding : Color.gray)
+                            .background(!selectedOptions.isEmpty ? Color.branding : Color.gray)
                             .cornerRadius(16)
                     }
-                    .disabled(selectedOption == nil)
+                    .disabled(selectedOptions.isEmpty || viewModel.isVoting || viewModel.pollSyncError != nil || viewModel.hasVotedInActivePoll || !viewModel.isOwnPollVoteLoaded || viewModel.pollVoteSyncError != nil)
                     .padding(.top, 8)
                 }
             }

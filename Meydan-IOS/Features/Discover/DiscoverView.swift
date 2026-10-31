@@ -109,6 +109,21 @@ struct DiscoverView: View {
                                     username: room.creatorUsername
                                 )
                             )
+                        },
+                        onRoomOptionsTap: { room in
+                            selectedPost = DiscoverPost(
+                                roomId: room.roomId,
+                                creatorUserId: room.creatorUserId,
+                                imageName: room.imageUrl,
+                                roomImage: room.imageUrl,
+                                title: room.title,
+                                creatorName: room.creatorFullName,
+                                creatorUsername: room.creatorUsername,
+                                creatorImageName: room.creatorImageName,
+                                viewersCount: room.viewersCount,
+                                isVerified: false
+                            )
+                            withAnimation { showOptions = true }
                         }
                     )
                 } else if viewModel.isLoading && viewModel.posts.isEmpty {
@@ -240,7 +255,7 @@ struct DiscoverView: View {
             }
             .sheet(isPresented: $viewModel.showShareSheet) {
                 if let url = viewModel.shareURL {
-                    ShareActivityView(items: [url])
+                    ShareActivityView(items: [ShareMessage.room(title: selectedPost?.title ?? "", url: url)])
                 }
             }
         }
@@ -295,11 +310,11 @@ struct DiscoverView: View {
                     scrollViewContent(geometry: geometry)
                 }
                 .pullToRefresh {
-                    await viewModel.fetchExploreData()
+                    await viewModel.refreshExploreData()
                     await viewModel.fetchCategories()
                 }
                 .scrollPositionCompat(id: $scrolledID)
-                .scrollDisabled(visiblePosts.isEmpty)
+                .scrollDisabled(visiblePosts.isEmpty && !viewModel.hasMorePages)
                 .pagingScrollCompat()
             }
         }
@@ -347,6 +362,18 @@ struct DiscoverView: View {
                     .frame(width: geometry.size.width, height: availableHeight)
                     .id(post.id)
                 }
+            }
+            if viewModel.hasMorePages {
+                VStack(spacing: 12) {
+                    if let error = viewModel.loadMoreError {
+                        Text(error).foregroundColor(.red)
+                        Button("Tekrar Dene") { Task { await viewModel.loadNextPage() } }
+                    } else {
+                        ProgressView().tint(.white)
+                            .task(id: viewModel.pagination?.page) { await viewModel.loadNextPage() }
+                    }
+                }
+                .frame(width: geometry.size.width, height: availableHeight)
             }
         }
     }

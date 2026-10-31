@@ -32,14 +32,16 @@ struct CategoryButton: View {
                 .font(.manrope(.medium, size: 14))
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
-                .background(isSelected ? Color.white.opacity(0.15) : Color.white.opacity(0.1))
+                .background(isSelected ? Color.branding.opacity(0.35) : Color.white.opacity(0.1))
                 .foregroundColor(.white)
                 .clipShape(Capsule())
                 .overlay(
                     Capsule()
-                        .stroke(Color.white.opacity(0.1), lineWidth: 0.5)
+                        .stroke(isSelected ? Color.branding : Color.white.opacity(0.1), lineWidth: isSelected ? 2 : 0.5)
                 )
         }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 

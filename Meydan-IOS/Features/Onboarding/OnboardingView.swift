@@ -82,14 +82,16 @@ struct OnboardingView: View {
                                 }
                             }
                             
-                            Button("Atla") {
-                                withAnimation {
-                                    currentPage = 2
-                                }
+                            Button {
+                                completeOnboarding(showLogin: true)
+                            } label: {
+                                Text("Atla")
+                                    .font(.manrope(.bold, size: 16))
+                                    .foregroundColor(.whiteLight)
+                                    .frame(maxWidth: .infinity, minHeight: 48)
+                                    .contentShape(Rectangle())
                             }
-                            .font(.manrope(.bold, size: 16))
-                            .foregroundColor(.whiteLight)
-                            .padding(.vertical, 12)
+                            .buttonStyle(.plain)
                         }
                     } else {
                         VStack(spacing: 12) {

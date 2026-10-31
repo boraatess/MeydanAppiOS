@@ -5,7 +5,10 @@ import UIKit
 @MainActor
 class PersonalInfoViewModel: ObservableObject {
     @Published var name: String = ""
-    @Published var username: String = ""
+    @Published var username: String = "" {
+        didSet { if username != oldValue { usernameErrorMessage = nil } }
+    }
+    @Published private(set) var usernameErrorMessage: String?
     static let bioCharacterLimit = 300
     @Published var bio: String = ""
     @Published var birthDate: String = ""
@@ -115,6 +118,7 @@ class PersonalInfoViewModel: ObservableObject {
     }
     
     func updateProfile() async {
+        usernameErrorMessage = nil
         guard bio.count <= Self.bioCharacterLimit else {
             errorMessage = "Biyografi en fazla \(Self.bioCharacterLimit) karakter olabilir."
             return
@@ -151,7 +155,23 @@ class PersonalInfoViewModel: ObservableObject {
             await fetchUserData()
             
         } catch {
-            errorMessage = error.localizedDescription
+            let message: String
+            if case NetworkError.serverError(let rawMessage) = error {
+                message = rawMessage
+            } else {
+                message = error.localizedDescription
+            }
+            let normalizedMessage = message.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "tr_TR")).lowercased()
+            let refersToUsername = ["username", "user name", "kullanici adi", "kullanıcı adı"].contains { normalizedMessage.contains($0) }
+            let indicatesConflict = ["taken", "exist", "unique", "duplicate", "in use", "unavailable", "alinmis", "alınmış", "kullanim", "kullanım", "mevcut"].contains { normalizedMessage.contains($0) }
+            if refersToUsername && indicatesConflict {
+                // Ignore a response for a username the user has already changed.
+                if normalizedUsernameString(from: username) == normalizedUsername {
+                    usernameErrorMessage = "Bu kullanıcı adı alınmıştır. Başka bir kullanıcı adı deneyiniz."
+                }
+            } else {
+                errorMessage = error.localizedDescription
+            }
             print("Profil güncellenirken hata: \(error.localizedDescription)")
         }
     }

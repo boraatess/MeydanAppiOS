@@ -39,7 +39,9 @@ final class FollowRelationsViewModel: ObservableObject {
         do {
             let network = try await userService.getUserNetwork(with: userId)
             let source = type == .followers ? network.followers : network.following
-            users = source.map(Self.mapUser)
+            let favorites = try? await userService.getMyFavorites()
+            let favoriteIDs = Set(favorites?.favorites.map(\.id) ?? [])
+            users = source.map { Self.mapUser($0, favoriteIDs: favoriteIDs) }
         } catch {
             users = []
             errorMessage = error.localizedDescription
@@ -53,9 +55,17 @@ final class FollowRelationsViewModel: ObservableObject {
         }
     }
 
-    func addFavorite(_ user: FollowUser) async {
+    func toggleFavorite(_ user: FollowUser) async {
+        let shouldAddFavorite = !user.isFavorite
         await performUserAction {
-            _ = try await self.userService.addFavoriteUser(with: user.id)
+            if shouldAddFavorite {
+                _ = try await self.userService.addFavoriteUser(with: user.id)
+            } else {
+                _ = try await self.userService.removeFavoriteUser(with: user.id)
+            }
+            guard let index = self.users.firstIndex(where: { $0.id == user.id }) else { return }
+            self.users[index].isFavorite = shouldAddFavorite
+            AppMemoryCache.shared.removeValue(forKey: "favorites.streamers")
         }
     }
 
@@ -93,13 +103,14 @@ final class FollowRelationsViewModel: ObservableObject {
         }
     }
 
-    private static func mapUser(_ user: FavoriteStreamerResponse) -> FollowUser {
+    private static func mapUser(_ user: FavoriteStreamerResponse, favoriteIDs: Set<String>) -> FollowUser {
         let username = user.username ?? "unknown"
         return FollowUser(
             id: user.id,
             name: user.fullName ?? username,
             username: username.hasPrefix("@") ? username : "@\(username)",
-            profileImageURL: user.profile?.avatar ?? user.avatar
+            profileImageURL: user.profile?.avatar ?? user.avatar,
+            isFavorite: favoriteIDs.contains(user.id)
         )
     }
 }

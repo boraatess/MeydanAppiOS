@@ -89,7 +89,6 @@ final class OtherUserProfileViewModel: ObservableObject {
         }
 
         isLoading = true
-        isProfileReady = false
         errorMessage = nil
         defer { isLoading = false }
 
@@ -308,31 +307,20 @@ final class OtherUserProfileViewModel: ObservableObject {
             .filter { $0.status == 0 || $0.status == 1 }
             .map { room in
                 let username = room.host.username.isEmpty ? userProfile.username : room.host.username
-                let avatar = room.host.profile?.avatar ?? userProfile.profileImageURL
+                let avatar = room.host.profileAvatar ?? userProfile.profileImageURL
                 return ScheduledBroadcast(
                     id: room._id,
                     title: room.title,
                     date: formattedDate(from: room.date),
                     time: formattedTime(from: room.date),
                     imageURL: room.image?.isEmpty == false ? room.image! : "onboarding1",
+                    fullName: room.host.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? userProfile.name : room.host.fullName,
                     username: username,
                     profileImageURL: avatar
                 )
             }
 
-        pastBroadcasts = rooms
-            .filter { $0.status != 0 && $0.status != 1 }
-            .map { room in
-                PastBroadcast(
-                    id: room._id,
-                    title: room.title,
-                    date: formattedDate(from: room.date),
-                    duration: "-",
-                    imageURL: room.image?.isEmpty == false ? room.image! : "onboarding1",
-                    username: room.host.username.isEmpty ? userProfile.username : room.host.username,
-                    profileImageURL: room.host.profile?.avatar ?? userProfile.profileImageURL
-                )
-            }
+        pastBroadcasts = []
 
         userProfile = UserProfile(
             id: userProfile.id,

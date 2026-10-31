@@ -72,6 +72,7 @@ class BirthdayViewModel: ObservableObject {
     }
 
     func submitRegister() async {
+        guard !isLoading else { return }
         guard let day = selectedDay, let month = selectedMonth, let year = selectedYear else {
             errorMessage = "Lütfen tüm alanları doldurun."
             return
@@ -113,20 +114,26 @@ class BirthdayViewModel: ObservableObject {
                 let response = try await authService.register(request: data)
                 
                 if let token = response.token, !token.isEmpty {
-                    try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken)
                     try authManager.login(token: token, refreshToken: response.refreshToken)
                     
-                    if response.emailVerified == false {
-                        authFlowState.navigate(to: .activationOTP(email: data.email))
+                    if response.emailVerified != true {
+                        appFlowState.navigate(to: .verifyEmail(
+                            email: data.email,
+                            userId: response.user?.id ?? ""
+                        ))
                         isLoading = false
                         return
                     }
+                    try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken)
                     // Fetch profile to check state
                     let me = try await AuthService().getMe()
                     let user = me.user
                     
                     if !(user.confirmed ?? false) {
-                        authFlowState.navigate(to: .activationOTP(email: data.email))
+                        appFlowState.navigate(to: .verifyEmail(
+                            email: data.email,
+                            userId: user.resolvedId ?? response.user?.id ?? ""
+                        ))
                     } else if (user.profile?.hobbies ?? []).isEmpty {
                         appFlowState.navigate(to: .interests)
                     } else {
@@ -154,7 +161,7 @@ class BirthdayViewModel: ObservableObject {
             }
         } catch let error as NetworkError {
             if case .serverError(let msg) = error {
-                errorMessage = msg
+                errorMessage = NetworkError.serverError(message: msg).localizedDescription
             } else {
                 errorMessage = error.localizedDescription
             }

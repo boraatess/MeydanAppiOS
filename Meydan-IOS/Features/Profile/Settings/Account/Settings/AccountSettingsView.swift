@@ -6,6 +6,10 @@ struct AccountSettingsView: View {
     
     @State private var email: String
     @State private var password = "************"
+
+    private var isSocialLogin: Bool {
+        user.isSocialLogin
+    }
     
     init(user: UserProfile) {
         self.user = user
@@ -52,9 +56,11 @@ struct AccountSettingsView: View {
                             .font(.manrope(.bold, size: 14))
                             .foregroundColor(.white.opacity(0.6))
                         
-                        NavigationLink(value: ProfileNavigation.emailUpdate) {
-                            AccountField(value: email) {
-                                // Action is now handled by NavigationLink
+                        if isSocialLogin {
+                            AccountField(value: email, isDisabled: true)
+                        } else {
+                            NavigationLink(value: ProfileNavigation.emailUpdate) {
+                                AccountField(value: email)
                             }
                         }
                     }
@@ -64,10 +70,19 @@ struct AccountSettingsView: View {
                             .font(.manrope(.bold, size: 14))
                             .foregroundColor(.white.opacity(0.6))
                         
-                        NavigationLink(value: ProfileNavigation.passwordRenewal) {
-                            AccountField(value: password) { }
-                                .disabled(true) // Click handled by NavigationLink
+                        if isSocialLogin {
+                            AccountField(value: password, isDisabled: true)
+                        } else {
+                            NavigationLink(value: ProfileNavigation.passwordRenewal) {
+                                AccountField(value: password)
+                            }
                         }
+                    }
+
+                    if isSocialLogin {
+                        Text("Google veya Apple ile giriş yaptığınız için e-posta ve şifre bilgilerinizi bu uygulamadan değiştiremezsiniz.")
+                            .font(.manrope(.medium, size: 12))
+                            .foregroundColor(.white.opacity(0.5))
                     }
                 }
                 .padding(.horizontal, 24)
@@ -106,7 +121,7 @@ struct AccountSettingsView: View {
 
 private struct AccountField: View {
     let value: String
-    let action: () -> Void
+    var isDisabled = false
     
     var body: some View {
         HStack {
@@ -115,14 +130,15 @@ private struct AccountField: View {
                 .foregroundColor(.white)
             Spacer()
             Image(systemName: "pencil")
-                .foregroundColor(.white)
+                .foregroundColor(.white.opacity(isDisabled ? 0.35 : 1))
         }
         .padding(.horizontal, 16)
         .frame(height: 56)
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color.white.opacity(0.05))
+                .fill(Color.white.opacity(isDisabled ? 0.025 : 0.05))
         )
+        .opacity(isDisabled ? 0.55 : 1)
     }
 }
 

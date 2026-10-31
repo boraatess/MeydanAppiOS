@@ -147,7 +147,7 @@ struct ChatView: View {
         }
         .sheet(isPresented: $viewModel.showShareSheet) {
             if let url = viewModel.shareURL {
-                ShareActivityView(items: [url])
+                ShareActivityView(items: [ShareMessage.room(title: viewModel.roomTitle, inviter: viewModel.shareInviterUsername, url: url)])
             }
         }
     }
@@ -233,7 +233,7 @@ struct ChatView: View {
     }
 
     private var topPopupOffset: CGFloat {
-        viewModel.showPollVoteSheet ? 178 : 60
+        viewModel.showInviteSheet ? 16 : (viewModel.showPollVoteSheet ? 178 : 60)
     }
     
     @ViewBuilder
@@ -429,7 +429,7 @@ struct ChatView: View {
     @ViewBuilder
     private var pollNotificationBar: some View {
         Button(action: {
-            if viewModel.pollState == .active && viewModel.isCurrentUserRoomOwner {
+            if viewModel.pollState == .active && (viewModel.isCurrentUserRoomOwner || viewModel.hasVotedInActivePoll) {
                 viewModel.showPollResultsSheet = true
             } else if viewModel.pollState == .active {
                 viewModel.showPollVoteSheet = true
@@ -597,7 +597,10 @@ struct ChatView: View {
                 .accentColor(.branding)
                 .lineLimit(1...4)
                 .onChange(of: viewModel.currentMessageText) { newValue in
-                    viewModel.handleTextChange(newValue)
+                    if newValue.count > ChatViewModel.maxMessageCharacterLimit {
+                        viewModel.currentMessageText = String(newValue.prefix(ChatViewModel.maxMessageCharacterLimit))
+                    }
+                    viewModel.handleTextChange(viewModel.currentMessageText)
                 }
                 .padding(.vertical, 2)
             

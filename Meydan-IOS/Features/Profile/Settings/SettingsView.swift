@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
@@ -70,9 +71,10 @@ struct SettingsView: View {
                 VStack(spacing: 24) {
                     // Social Icons
                     HStack(spacing: 32) {
-                        SocialIcon(systemName: "instagram") // Instagram placeholder
-                        SocialIcon(systemName: "sendmail") // Email icon
-                        SocialIcon(systemName: "linkedin") // LinkedIn placeholder
+                        SocialIconButton(imageName: "instagram", urlString: "https://www.instagram.com/meydanmobile?cplk=b2FjY28xZW1pdm9x")
+                        SocialIconButton(imageName: "sendmail", urlString: "mailto:info@meydanapp.com.tr")
+                        SocialIconButton(imageName: "twitter", urlString: "https://x.com/meydanmobile")
+                        SocialIconButton(imageName: "linkedin", urlString: "https://www.linkedin.com/company/meydan-app/")
                     }
                     
                     VStack(spacing: 8) {
@@ -121,13 +123,44 @@ private struct SettingsItemButton: View {
     }
 }
 
-private struct SocialIcon: View {
-    let systemName: String
+private struct SocialIconButton: View {
+    @Environment(\.openURL) private var openURL
+    @State private var showMailUnavailable = false
+    let imageName: String
+    let urlString: String
+
+    private var emailAddress: String? {
+        guard let url = URL(string: urlString), url.scheme?.lowercased() == "mailto" else { return nil }
+        return url.path
+    }
     
     var body: some View {
-        Image(systemName)
-            .font(.system(size: 24))
-            .foregroundColor(.white)
+        Button {
+            if let url = URL(string: urlString) {
+                openURL(url) { accepted in
+                    if !accepted, emailAddress != nil {
+                        showMailUnavailable = true
+                    }
+                }
+            }
+        } label: {
+            Image(imageName)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 24, height: 24)
+                .foregroundColor(.white)
+        }
+        .alert("E-posta uygulaması açılamadı", isPresented: $showMailUnavailable) {
+            Button("Adresi Kopyala") {
+                if let emailAddress {
+                    UIPasteboard.general.string = emailAddress
+                }
+            }
+            Button("Tamam", role: .cancel) { }
+        } message: {
+            Text("Cihazınızda bir e-posta uygulaması kurup tekrar deneyebilirsiniz. Bize \(emailAddress ?? "") adresinden ulaşabilirsiniz.")
+        }
     }
 }
 

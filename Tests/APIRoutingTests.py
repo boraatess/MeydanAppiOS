@@ -16,8 +16,8 @@ pending = {
     ('AuthService', 'updateEmail'), ('AuthService', 'requestEmailUpdate'),
     ('AuthService', 'verifyEmailUpdate'), ('UserService', 'updateEmail'),
     ('UserService', 'fetchUserShareURL'),
-    ('RoomService', 'scheduleRoomClosure'), ('RoomService', 'checkRoomAccess'),
-    ('RoomService', 'fetchRoomShareURL'), ('RoomService', 'fetchRoomViewers'),
+    ('RoomService', 'scheduleRoomClosure'),
+    ('RoomService', 'fetchRoomShareURL'),
     ('NotificationService', 'markAsRead'),
 }
 checked = 0

@@ -104,11 +104,12 @@ struct FollowRelationsView: View {
                 
                 OptionsMenuPopUp(
                     relationType: viewModel.type,
+                    isFavorite: selectedUserForOptions?.isFavorite ?? false,
                     isPerformingAction: viewModel.isPerformingAction,
-                    onAddFavorite: {
+                    onToggleFavorite: {
                         guard let user = selectedUserForOptions else { return }
                         withAnimation { selectedUserForOptions = nil }
-                        Task { await viewModel.addFavorite(user) }
+                        Task { await viewModel.toggleFavorite(user) }
                     },
                     onUnfollow: {
                         guard let user = selectedUserForOptions else { return }
@@ -259,8 +260,9 @@ private struct FollowUserRow: View {
 
 private struct OptionsMenuPopUp: View {
     let relationType: FollowRelationsViewModel.RelationType
+    let isFavorite: Bool
     let isPerformingAction: Bool
-    let onAddFavorite: () -> Void
+    let onToggleFavorite: () -> Void
     let onUnfollow: () -> Void
     let onReport: () -> Void
     let onBlock: () -> Void
@@ -271,7 +273,12 @@ private struct OptionsMenuPopUp: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            OptionRow(icon: "star", text: "Favorilere Ekle", isDisabled: isPerformingAction, action: onAddFavorite)
+            OptionRow(
+                icon: isFavorite ? "star.slash" : "star",
+                text: isFavorite ? "Favorilerden Çıkar" : "Favorilere Ekle",
+                isDisabled: isPerformingAction,
+                action: onToggleFavorite
+            )
             
             Divider().background(Color.white.opacity(0.1))
             

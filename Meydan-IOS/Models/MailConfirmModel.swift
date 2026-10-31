@@ -14,3 +14,13 @@ struct ConfirmMailResponse: Decodable {
 struct ResendConfirmMailRequest: Encodable {
     let email: String
 }
+
+struct ResendConfirmMailResponse: Decodable {
+    let success: Bool?
+    let status: String?
+    let message: String?
+
+    var isSuccess: Bool {
+        success ?? (status?.lowercased() == "ok" || status?.lowercased() == "success")
+    }
+}

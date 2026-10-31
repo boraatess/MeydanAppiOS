@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 class HomeViewModel: ObservableObject {
     private struct CachedData {
+        let pagination: RoomFeedPagination?
         let categories: [Category]
         let popularRooms: [Room]
         let filteredRooms: [Room]
@@ -18,6 +19,11 @@ class HomeViewModel: ObservableObject {
     @Published var filteredRooms: [Room] = []
     @Published var popularRooms: [Room] = []
     
+    @Published private(set) var isLoadingMore = false
+    @Published private(set) var pagination: RoomFeedPagination?
+    @Published var loadMoreError: String?
+    var hasMorePages: Bool { pagination.map { $0.page < $0.totalPages } ?? false }
+
     // Durum Yönetimi
     @Published var isLoading: Bool = false
     @Published var errorMessage: String? = nil
@@ -49,6 +55,12 @@ class HomeViewModel: ObservableObject {
     func toggleRoomNotification(roomId: String) {
         roomNotificationError = nil
         Task {
+            await PushNotificationManager.shared.requestPermissionAndRegister(openSettingsIfDenied: true)
+            guard PushNotificationManager.shared.permissionGranted else {
+                roomNotificationError = "Bildirim izni kapalı. Ayarlar'dan Meydan bildirimlerine izin verin."
+                return
+            }
+
             do {
                 try await PushNotificationManager.shared.toggleRoomSubscription(roomId: roomId)
             } catch {
@@ -74,11 +86,13 @@ class HomeViewModel: ObservableObject {
     }
     
     func fetchHomePageData(force: Bool = false) async {
+        guard !isLoading, !isLoadingMore else { return }
         if !force,
            let cached: CachedData = AppMemoryCache.shared.value(forKey: cacheKey, maxAge: cacheTTL) {
+            pagination = cached.pagination
             categories = cached.categories
             popularRooms = cached.popularRooms
-            filteredRooms = cached.filteredRooms
+            filteredRooms = selectedCategory.map { category in popularRooms.filter { roomMatchesCategory($0, category: category) } } ?? popularRooms
             errorMessage = nil
             return
         }
@@ -88,10 +102,11 @@ class HomeViewModel: ObservableObject {
             return
         }
         isLoading = true
+        loadMoreError = nil
         errorMessage = nil
 
         // Show skeleton placeholders until API response arrives
-        self.popularRooms = Self.makeSkeletonRooms(count: 6)
+        if popularRooms.isEmpty { self.popularRooms = Self.makeSkeletonRooms(count: 6) }
 
         // Fetch categories from Hobbies API
         do {
@@ -104,11 +119,14 @@ class HomeViewModel: ObservableObject {
 
         // Fetch rooms from API
         do {
-            let apiRooms = try await roomService.fetchHomeRooms()
+            let page = try await roomService.fetchHomePage(page: 1, limit: 20)
+            pagination = page.pagination
+            var seen = Set<String>()
+            let apiRooms = page.rooms.filter { seen.insert($0.roomId).inserted }
             self.popularRooms = apiRooms
-            self.filteredRooms = apiRooms
+            self.filteredRooms = selectedCategory.map { category in apiRooms.filter { roomMatchesCategory($0, category: category) } } ?? apiRooms
             AppMemoryCache.shared.set(
-                CachedData(categories: categories, popularRooms: popularRooms, filteredRooms: filteredRooms),
+                CachedData(pagination: pagination, categories: categories, popularRooms: popularRooms, filteredRooms: filteredRooms),
                 forKey: cacheKey
             )
             print("API rooms : \(apiRooms)" )
@@ -123,6 +141,26 @@ class HomeViewModel: ObservableObject {
         isLoading = false
         lastFetchAt = Date()
         
+    }
+
+    func loadNextPage() async {
+        guard !isLoading, !isLoadingMore, hasMorePages, let current = pagination else { return }
+        isLoadingMore = true
+        loadMoreError = nil
+        defer { isLoadingMore = false }
+        do {
+            let next = try await roomService.fetchHomePage(page: current.page + 1, limit: current.limit)
+            guard let info = next.pagination, info.page == current.page + 1 else {
+                throw NetworkError.serverError(message: "Sayfalama bilgisi doğrulanamadı.")
+            }
+            var seen = Set(popularRooms.map(\.roomId))
+            popularRooms.append(contentsOf: next.rooms.filter { seen.insert($0.roomId).inserted })
+            pagination = info
+            filteredRooms = selectedCategory.map { category in popularRooms.filter { roomMatchesCategory($0, category: category) } } ?? popularRooms
+            AppMemoryCache.shared.set(CachedData(pagination: pagination, categories: categories, popularRooms: popularRooms, filteredRooms: filteredRooms), forKey: cacheKey)
+        } catch {
+            loadMoreError = error.localizedDescription
+        }
     }
 
     // Kullanıcı bir kategoriyi seçtiğinde

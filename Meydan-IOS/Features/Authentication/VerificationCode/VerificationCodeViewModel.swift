@@ -1,6 +1,10 @@
 import Foundation
 import Combine
 
+extension Notification.Name {
+    static let emailVerificationCompleted = Notification.Name("meydan.emailVerificationCompleted")
+}
+
 @MainActor
 class VerificationCodeViewModel: ObservableObject {
     enum Mode {
@@ -11,6 +15,7 @@ class VerificationCodeViewModel: ObservableObject {
     
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    @Published var resendSuccessMessage: String?
     private let authFlowState: AuthenticationFlowState
     private let authService: AuthServiceProtocol
     
@@ -74,6 +79,7 @@ class VerificationCodeViewModel: ObservableObject {
                 if response.isSuccess {
                     self.verificationSucceeded = true
                     self.authFlowState.navigate(to: .activationSuccess(email: self.email))
+                    NotificationCenter.default.post(name: .emailVerificationCompleted, object: nil)
                 } else {
                     self.errorMessage = response.message
                 }
@@ -92,7 +98,16 @@ class VerificationCodeViewModel: ObservableObject {
         }
     }
     
+    var canResend: Bool { timeRemaining == 0 && !isLoading && !verificationSucceeded }
+
     func resendLink() {
+        guard canResend else { return }
+        Task {
+            await sendOTP(resetTimer: true, successFallback: "Kod gönderme isteğiniz alındı. Gelen kutunuzu ve spam klasörünü kontrol edin.")
+        }
+    }
+
+    private func sendOTP(resetTimer: Bool, successFallback: String) async {
         guard !isLoading else { return }
         guard !email.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             errorMessage = "E-posta adresi bulunamadı. Lütfen tekrar giriş yapın."
@@ -100,33 +115,37 @@ class VerificationCodeViewModel: ObservableObject {
         }
         isLoading = true
         errorMessage = nil
-        Task {
-            do {
-                switch mode {
-                case .resetPassword:
-                    let request = ForgotPasswordRequest(email: email)
-                    _ = try await authService.forgotPassword(request: request)
-                case .activateAccount:
-                    let request = ResendConfirmMailRequest(email: email)
-                    _ = try await authService.resendConfirmMail(request: request)
-                case .emailUpdate:
-                    let request = RequestEmailUpdateRequest(newEmail: email)
-                    _ = try await authService.requestEmailUpdate(request: request)
+        resendSuccessMessage = nil
+        do {
+            switch mode {
+            case .resetPassword:
+                let request = ForgotPasswordRequest(email: email)
+                _ = try await authService.forgotPassword(request: request)
+            case .activateAccount:
+                let request = ResendConfirmMailRequest(email: email)
+                let response = try await authService.resendConfirmMail(request: request)
+                guard response.isSuccess else {
+                    throw NetworkError.serverError(message: response.message ?? "Doğrulama kodu yeniden gönderilemedi.")
                 }
+                resendSuccessMessage = response.message ?? successFallback
+            case .emailUpdate:
+                let request = RequestEmailUpdateRequest(newEmail: email)
+                _ = try await authService.requestEmailUpdate(request: request)
+            }
 
-                // Sayaç ve UI’ı sıfırla
+            if resetTimer {
                 code = ""
                 timerExpired = false
                 timeRemaining = totalTime
                 progress = 1.0
                 startTimer()
-            } catch let error as NetworkError {
-                errorMessage = error.localizedDescription
-            } catch {
-                errorMessage = "Beklenmedik bir hata oluştu."
             }
-            isLoading = false
+        } catch let error as NetworkError {
+            errorMessage = error.localizedDescription
+        } catch {
+            errorMessage = "Beklenmedik bir hata oluştu."
         }
+        isLoading = false
     }
     
     private func startTimer() {
@@ -147,4 +166,3 @@ class VerificationCodeViewModel: ObservableObject {
             }
     }
 }
-

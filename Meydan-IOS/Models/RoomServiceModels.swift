@@ -131,6 +131,9 @@ struct RoomSingleResponse: Decodable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if let room = try? container.decode(RoomResponse.self, forKey: .room) {
             self.room = room
+        } else if let dataContainer = try? container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data),
+                  let room = try? dataContainer.decode(RoomResponse.self, forKey: .room) {
+            self.room = room
         } else if let room = try? container.decode(RoomResponse.self, forKey: .data) {
             self.room = room
         } else if let room = try? container.decode(RoomResponse.self, forKey: .result) {
@@ -220,6 +223,7 @@ struct CreatePollRequest: Encodable, Sendable {
 }
 
 struct CreatePollResponse: Decodable, Sendable {
+    let success: Bool?
     let status: String?
     let message: String?
 }
@@ -230,6 +234,7 @@ struct VotePollRequest: Encodable, Sendable {
 }
 
 struct VotePollResponse: Decodable, Sendable {
+    let success: Bool?
     let status: String?
     let message: String?
 }
@@ -246,6 +251,12 @@ struct ShareURLResponse: Decodable, Sendable {
 }
 
 struct RoomViewersResponse: Decodable, Sendable {
+    init(viewers: [HostResponse]) {
+        self.status = nil
+        self.count = viewers.count
+        self.viewers = viewers
+    }
+
     let status: String?
     let count: Int?
     let viewers: [HostResponse]

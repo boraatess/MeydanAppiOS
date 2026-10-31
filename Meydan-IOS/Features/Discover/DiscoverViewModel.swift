@@ -47,6 +47,7 @@ struct DiscoverPost: Identifiable, Equatable {
 @MainActor
 class DiscoverViewModel: ObservableObject {
     private struct CachedData {
+        let pagination: RoomFeedPagination?
         let posts: [DiscoverPost]
         let categories: [Category]
     }
@@ -93,7 +94,10 @@ class DiscoverViewModel: ObservableObject {
     
     private let roomService: RoomServiceProtocol
     private let hobbiesService: HobbiesServiceProtocol
-    private var currentPage = 1
+    @Published private(set) var pagination: RoomFeedPagination?
+    @Published private(set) var isLoadingMore = false
+    @Published var loadMoreError: String?
+    var hasMorePages: Bool { pagination.map { $0.page < $0.totalPages } ?? false }
     private let limit = 20
     private let cacheKey = "discover.data"
     private let cacheTTL: TimeInterval = 120
@@ -125,31 +129,59 @@ class DiscoverViewModel: ObservableObject {
     }
     
     func fetchExploreData() {
-        if let cached: CachedData = AppMemoryCache.shared.value(forKey: cacheKey, maxAge: cacheTTL),
-           !cached.posts.isEmpty {
+        Task { await refreshExploreData(force: false) }
+    }
+
+    func refreshExploreData(force: Bool = true) async {
+        guard !isLoading, !isLoadingMore else { return }
+        if !force, let cached: CachedData = AppMemoryCache.shared.value(forKey: cacheKey, maxAge: cacheTTL), !cached.posts.isEmpty {
             posts = cached.posts
             categories = cached.categories
+            pagination = cached.pagination
             errorMessage = nil
             return
         }
-
         isLoading = true
         errorMessage = nil
-        
-        Task {
-            do {
-                let response = try await roomService.fetchExplore(page: currentPage, limit: limit)
-                let apiRooms = response.rooms
+        loadMoreError = nil
+        defer { isLoading = false }
+        do {
+            let response = try await roomService.fetchExplore(page: 1, limit: limit)
+            var seen = Set<String>()
+            posts = makePosts(response.rooms).filter { seen.insert($0.roomId).inserted }
+            pagination = response.pagination
+            cacheCurrentData()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
 
-                self.posts = apiRooms.map { apiRoom in
+    func loadNextPage() async {
+        guard !isLoading, !isLoadingMore, hasMorePages, let current = pagination else { return }
+        isLoadingMore = true
+        loadMoreError = nil
+        defer { isLoadingMore = false }
+        do {
+            let response = try await roomService.fetchExplore(page: current.page + 1, limit: current.limit)
+            guard let info = response.pagination, info.page == current.page + 1 else {
+                throw NetworkError.serverError(message: "Sayfalama bilgisi doğrulanamadı.")
+            }
+            var seen = Set(posts.map(\.roomId))
+            posts.append(contentsOf: makePosts(response.rooms).filter { seen.insert($0.roomId).inserted })
+            pagination = info
+            cacheCurrentData()
+        } catch {
+            loadMoreError = error.localizedDescription
+        }
+    }
+
+    private func makePosts(_ apiRooms: [RoomResponse]) -> [DiscoverPost] {
+        return apiRooms.map { apiRoom in
                     let creatorUsername = !apiRoom.host.username.isEmpty ? "@" + apiRoom.host.username : "@unknown"
                     let creatorAvatar = apiRoom.host.profileAvatar ?? ""
                     let roomImage = apiRoom.coverImage ?? apiRoom.image ?? ""
 
-                    // viewersCount bilgisi bu endpoint'in RoomResponse modelinde 'listeners' olarak yoksa
-                    // varsayılan bir değer veya details'dan max izleyici alınabilir.
-                    // Şimdilik 0 veya varsa details'dan alıyoruz.
-                    let viewers = apiRoom.details?.compactMap { $0.finalViewersCount }.max() ?? 0
+                    let viewers = 0
 
                     return DiscoverPost(
                         roomId: apiRoom._id,
@@ -166,20 +198,11 @@ class DiscoverViewModel: ObservableObject {
                         categoryName: apiRoom.category?.name
                     )
                 }
-                cacheCurrentData()
-                isLoading = false
-            } catch {
-                print("DEBUG: Explore fetch failed: \(error.localizedDescription)")
-                self.posts = []
-                self.errorMessage = error.localizedDescription
-                isLoading = false
-            }
-        }
     }
 
     private func cacheCurrentData() {
         AppMemoryCache.shared.set(
-            CachedData(posts: posts, categories: categories),
+            CachedData(pagination: pagination, posts: posts, categories: categories),
             forKey: cacheKey
         )
     }

@@ -19,6 +19,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         Messaging.messaging().apnsToken = deviceToken
+        Task { @MainActor in
+            if let token = try? await Messaging.messaging().token() {
+                PushNotificationManager.shared.updateFCMToken(token)
+            }
+        }
     }
 
     func application(

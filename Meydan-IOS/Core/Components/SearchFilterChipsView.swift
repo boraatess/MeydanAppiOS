@@ -22,16 +22,16 @@ struct SearchFilterChipsView: View {
                     Text(filter.rawValue)
                         .font(.manrope(.medium, size: 14))
                         .foregroundColor(.white)
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 10)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
                         .background(
                             selectedFilter == filter
                                 ? Color.branding
                                 : Color.white.opacity(0.1)
                         )
-                        .cornerRadius(12)
+                        .cornerRadius(9)
                         .overlay(
-                            RoundedRectangle(cornerRadius: 12)
+                            RoundedRectangle(cornerRadius: 9)
                                 .stroke(Color.white.opacity(0.1), lineWidth: 0.5)
                         )
                 }

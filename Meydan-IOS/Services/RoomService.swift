@@ -7,6 +7,7 @@
 
 import Foundation
 import Alamofire
+import FirebaseDatabase
 
 @MainActor
 protocol RoomServiceProtocol: Sendable {
@@ -14,13 +15,13 @@ protocol RoomServiceProtocol: Sendable {
     func updateRoom(id: String, request: UpdateRoomRequest) async throws -> UpdateRoomResponse
     func deleteRoom(id: String) async throws -> RoomActionResponse
     func startRoom(id: String) async throws -> RoomStatusResponse
-    func checkRoomAccess(id: String) async throws -> RoomAccessResponse
     func endRoom(id: String) async throws -> EndRoomResponse
     func scheduleRoomClosure(id: String) async throws -> RoomActionResponse
     func joinRoomViewers(id: String) async throws -> RoomActionResponse
     func leaveRoomViewers(id: String) async throws -> RoomActionResponse
     func fetchRooms() async throws -> RoomsResponse
     func fetchHomeRooms() async throws -> [Room]
+    func fetchHomePage(page: Int, limit: Int) async throws -> (rooms: [Room], pagination: RoomFeedPagination?)
     func fetchRooms(forUserId userId: String) async throws -> UserRoomsResponse
     func fetchRoom(id: String) async throws -> RoomResponse
     func inviteUser(request: RoomInviteRequest) async throws -> RoomActionResponse
@@ -53,6 +54,23 @@ final class RoomService: RoomServiceProtocol {
 
     private init() {}
 
+    #if DEBUG
+    private var probedViewerRoomIds = Set<String>()
+
+    private func debugProbeViewers(roomId: String) async {
+        guard probedViewerRoomIds.insert(roomId).inserted else { return }
+        let url = "\(baseURL)/rooms/\(roomId)/viewers"
+        let response = await APIClient.session.request(url, method: .get, headers: buildHeaders())
+            .serializingData().response
+        print("DEBUG: [VIEWERS API PROBE] GET \(url)")
+        print("DEBUG: [VIEWERS API PROBE] HTTP \(response.response?.statusCode ?? 0)")
+        print("DEBUG: [VIEWERS API PROBE] BODY \(response.data.flatMap { String(data: $0, encoding: .utf8) } ?? "<empty>")")
+        if let error = response.error {
+            print("DEBUG: [VIEWERS API PROBE] ERROR \(error.localizedDescription)")
+        }
+    }
+    #endif
+
     func createRoom(request: CreateRoomRequest) async throws -> CreateRoomResponse {
         let url = "\(baseURL)/rooms"
         return try await performRequest(url: url, method: .post, parameters: request)
@@ -73,10 +91,6 @@ final class RoomService: RoomServiceProtocol {
         return try await performRequest(url: url, method: .post, parameters: Optional<EmptyParameters>.none)
     }
 
-    func checkRoomAccess(id: String) async throws -> RoomAccessResponse {
-        let url = "\(baseURL)/rooms/\(id)/check-access"
-        return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
-    }
 
     func endRoom(id: String) async throws -> EndRoomResponse {
         let url = "\(baseURL)/rooms/\(id)/end"
@@ -84,9 +98,8 @@ final class RoomService: RoomServiceProtocol {
     }
 
     func scheduleRoomClosure(id: String) async throws -> RoomActionResponse {
-        let url = "\(baseURL)/room/endRoom"
-        let request = EndRoomRequest(roomId: id, immediate: false)
-        return try await performRequest(url: url, method: .post, parameters: request)
+        let url = "\(baseURL)/rooms/\(id)/end"
+        return try await performRequest(url: url, method: .post, parameters: Optional<EmptyParameters>.none)
     }
 
     func joinRoomViewers(id: String) async throws -> RoomActionResponse {
@@ -104,6 +117,13 @@ final class RoomService: RoomServiceProtocol {
     func fetchRooms() async throws -> RoomsResponse {
         let url = "\(baseURL)/rooms/home?page=1&limit=20"
         return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
+    }
+
+    func fetchHomePage(page: Int, limit: Int) async throws -> (rooms: [Room], pagination: RoomFeedPagination?) {
+        let url = "\(baseURL)/rooms/home?page=\(page)&limit=\(limit)"
+        let response: RoomsResponse = try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
+        let rooms = response.rooms ?? (response.results.followedRooms + response.results.interestRooms)
+        return (rooms.map(makeHomeRoom), response.pagination)
     }
 
     func fetchHomeRooms() async throws -> [Room] {
@@ -178,8 +198,30 @@ final class RoomService: RoomServiceProtocol {
     }
 
     func fetchRoomViewers(id: String) async throws -> RoomViewersResponse {
-        let url = "\(baseURL)/rooms/viewers/\(id)"
-        return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
+        let roomId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !roomId.isEmpty, roomId.rangeOfCharacter(from: CharacterSet(charactersIn: ".#$[]/")) == nil else {
+            throw NetworkError.serverError(message: "Oda bilgisi geçersiz.")
+        }
+        #if DEBUG
+        await debugProbeViewers(roomId: roomId)
+        #endif
+        try await FirebaseAuthSessionManager.validateChatSession()
+        let reference = Database.database(url: "https://meydan-new.europe-west1.firebasedatabase.app")
+            .reference().child("rooms").child(roomId).child("viewers")
+        let snapshot = try await reference.getData()
+        guard snapshot.exists() else { return RoomViewersResponse(viewers: []) }
+        var viewers: [HostResponse] = []
+        let children = snapshot.children.allObjects.compactMap { $0 as? DataSnapshot }
+        for child in children {
+            guard var value = child.value as? [String: Any] else {
+                throw NetworkError.serverError(message: "Katılımcı bilgileri işlenemedi.")
+            }
+            // RTDB child keys are the canonical API user IDs.
+            value["_id"] = child.key
+            let data = try JSONSerialization.data(withJSONObject: value)
+            viewers.append(try JSONDecoder().decode(HostResponse.self, from: data))
+        }
+        return RoomViewersResponse(viewers: viewers.sorted { $0._id < $1._id })
     }
 
     private func buildHeaders() -> HTTPHeaders {
@@ -191,7 +233,7 @@ final class RoomService: RoomServiceProtocol {
     }
 
     private func makeHomeRoom(from apiRoom: RoomResponse) -> Room {
-        let viewersCount = apiRoom.details?.compactMap { $0.finalViewersCount }.max() ?? 0
+        let viewersCount = 0 // Live count is fetched from RTDB, not historical finalViewersCount.
         let isLive = apiRoom.status == 1
 
         let creatorName: String
@@ -204,7 +246,7 @@ final class RoomService: RoomServiceProtocol {
         }
 
         let creatorImageName: String
-        if let avatar = apiRoom.host.profile?.avatar, !avatar.isEmpty {
+        if let avatar = apiRoom.host.profileAvatar, !avatar.isEmpty {
             creatorImageName = avatar
         } else {
             creatorImageName = "person.crop.circle.fill"
@@ -283,6 +325,22 @@ final class RoomService: RoomServiceProtocol {
                         print("DEBUG: Response Body: \(body)")
                     }
 
+                    #if DEBUG
+                    if url.contains("/rooms/home?"), let data = response.data,
+                       let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                       let payload = root["data"] as? [String: Any] {
+                        print("DEBUG: [HOME PAGINATION] \(payload["pagination"] ?? "<missing>")")
+                        let rooms = payload["rooms"] as? [[String: Any]] ?? []
+                        if rooms.isEmpty { print("DEBUG: [HOME VIEWER FIELDS] Liste boş; oda alanları doğrulanamaz.") }
+                        for room in rooms {
+                            let fields = room.filter {
+                                let key = $0.key.lowercased()
+                                return key.contains("viewer") || key.contains("participant") || key.contains("count")
+                            }
+                            print("DEBUG: [HOME VIEWER FIELDS] roomId=\(room["_id"] ?? room["id"] ?? "?") fields=\(fields)")
+                        }
+                    }
+                    #endif
                     switch response.result {
                     case .success(let data):
                         do {

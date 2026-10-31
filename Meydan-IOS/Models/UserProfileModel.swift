@@ -10,6 +10,40 @@ struct UserProfile: Identifiable, Codable, Hashable {
     let followingCount: Int
     let profileImageURL: String
     let email: String
+    let authProvider: String?
+
+    init(
+        id: String,
+        name: String,
+        username: String,
+        bio: String,
+        streamCount: Int,
+        followersCount: Int,
+        followingCount: Int,
+        profileImageURL: String,
+        email: String,
+        authProvider: String? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.username = username
+        self.bio = bio
+        self.streamCount = streamCount
+        self.followersCount = followersCount
+        self.followingCount = followingCount
+        self.profileImageURL = profileImageURL
+        self.email = email
+        self.authProvider = authProvider
+    }
+
+    var isSocialLogin: Bool {
+        switch authProvider?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "google", "apple":
+            return true
+        default:
+            return false
+        }
+    }
     
     static let placeholder = UserProfile(
         id: "placeholder",
@@ -20,7 +54,8 @@ struct UserProfile: Identifiable, Codable, Hashable {
         followersCount: 0,
         followingCount: 0,
         profileImageURL: "",
-        email: ""
+        email: "",
+        authProvider: nil
     )
 }
 
@@ -30,6 +65,7 @@ struct PastBroadcast: Identifiable, Hashable {
     let date: String
     let duration: String
     let imageURL: String
+    let fullName: String
     let username: String
     let profileImageURL: String
 
@@ -39,6 +75,7 @@ struct PastBroadcast: Identifiable, Hashable {
         date: String,
         duration: String,
         imageURL: String,
+        fullName: String = "",
         username: String = "",
         profileImageURL: String = ""
     ) {
@@ -47,6 +84,7 @@ struct PastBroadcast: Identifiable, Hashable {
         self.date = date
         self.duration = duration
         self.imageURL = imageURL
+        self.fullName = fullName
         self.username = username
         self.profileImageURL = profileImageURL
     }
@@ -54,6 +92,7 @@ struct PastBroadcast: Identifiable, Hashable {
 
 struct ScheduledBroadcast: Identifiable, Hashable {
     let id: String
+    var isLive: Bool
     let title: String
     let date: String
     let time: String
@@ -61,11 +100,13 @@ struct ScheduledBroadcast: Identifiable, Hashable {
     let scheduledDate: Date
     let categoryId: String?
     let categoryName: String?
+    let fullName: String
     let username: String
     let profileImageURL: String
 
     init(
         id: String = UUID().uuidString,
+        isLive: Bool = false,
         title: String,
         date: String,
         time: String,
@@ -73,10 +114,12 @@ struct ScheduledBroadcast: Identifiable, Hashable {
         scheduledDate: Date = Date(),
         categoryId: String? = nil,
         categoryName: String? = nil,
+        fullName: String = "",
         username: String = "",
         profileImageURL: String = ""
     ) {
         self.id = id
+        self.isLive = isLive
         self.title = title
         self.date = date
         self.time = time
@@ -84,7 +127,19 @@ struct ScheduledBroadcast: Identifiable, Hashable {
         self.scheduledDate = scheduledDate
         self.categoryId = categoryId
         self.categoryName = categoryName
+        self.fullName = fullName
         self.username = username
         self.profileImageURL = profileImageURL
     }
+}
+
+extension ScheduledBroadcast {
+    static func orderedForProfile(_ broadcasts: [ScheduledBroadcast]) -> [ScheduledBroadcast] {
+        broadcasts.sorted {
+            if $0.isLive != $1.isLive { return $0.isLive }
+            if $0.scheduledDate != $1.scheduledDate { return $0.scheduledDate < $1.scheduledDate }
+            return $0.id < $1.id
+        }
+    }
+
 }

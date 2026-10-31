@@ -5,6 +5,7 @@ struct FollowUser: Identifiable, Codable {
     let name: String
     let username: String
     let profileImageURL: String?
+    var isFavorite: Bool
 }
 
 struct UserNetworkResponse: Decodable, Sendable {

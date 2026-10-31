@@ -73,6 +73,11 @@ final class HobbiesService: HobbiesServiceProtocol {
 
                     switch response.result {
                     case .success(let data):
+                        // A successful update may return 204 without a JSON body.
+                        if data.isEmpty, let empty = Empty.value as? T {
+                            continuation.resume(returning: empty)
+                            return
+                        }
                         do {
                             let decoded = try JSONDecoder().decode(T.self, from: data)
                             continuation.resume(returning: decoded)

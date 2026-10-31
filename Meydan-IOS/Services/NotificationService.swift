@@ -6,6 +6,7 @@ import FirebaseMessaging
 protocol NotificationServiceProtocol: Sendable {
     func subscribeFCM(request: FCMSubscribeRequest) async throws -> NotificationActionResponse
     func fetchNotifications() async throws -> NotificationsListResponse
+    func fetchNotifications(page: Int, limit: Int) async throws -> NotificationsListResponse
     func markAsRead(id: String) async throws -> NotificationActionResponse
     func markAllAsRead() async throws -> NotificationActionResponse
     func subscribeRoom(request: RoomNotificationRequest) async throws -> NotificationActionResponse
@@ -30,9 +31,15 @@ final class NotificationService: NotificationServiceProtocol {
         return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
     }
 
+    func fetchNotifications(page: Int, limit: Int) async throws -> NotificationsListResponse {
+        let url = "\(baseURL)/notifications?page=\(page)&limit=\(limit)"
+        return try await performRequest(url: url, method: .get, parameters: Optional<EmptyParameters>.none)
+    }
+
     func markAsRead(id: String) async throws -> NotificationActionResponse {
-        let url = "\(baseURL)/user/notifications/\(id)/read"
-        return try await performRequest(url: url, method: .put, parameters: Optional<EmptyParameters>.none)
+        let url = "\(baseURL)/notifications/mark-read"
+        let token = try await Messaging.messaging().token()
+        return try await performRequest(url: url, method: .patch, parameters: FCMSubscribeRequest(fcmToken: token))
     }
 
     func markAllAsRead() async throws -> NotificationActionResponse {

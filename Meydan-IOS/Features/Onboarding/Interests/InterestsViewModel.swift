@@ -27,14 +27,8 @@ class InterestsViewModel: ObservableObject {
         }
     }
     
-    func completeOnboarding() {
-        print("İlgi alanı seçimi tamamlandı!")
-        print("Seçilen ilgi alanları: \(selectedInterests.map { $0.name })")
-        // TODO: Bu verileri API'ye gönder ve kullanıcıyı ana ekrana (MainTabView) yönlendir.
-    }
-    
     func submitSelectedInterests(authManager: AuthenticationManager) async {
-        guard !selectedInterests.isEmpty else { return }
+        guard !isLoading, selectedInterests.count >= 3 else { return }
         isLoading = true
         submitErrorMessage = nil
         defer { isLoading = false }

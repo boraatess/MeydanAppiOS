@@ -47,29 +47,36 @@ struct ProfileView: View {
                 .padding(.trailing, 20)
                 .padding(.top, 16)
 
+                if let user = viewModel.userProfile {
+                    ProfileHeaderSection(user: user)
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 16)
+                }
+
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 24) {
-                        if let user = viewModel.userProfile {
-                            ProfileHeaderSection(user: user)
-                            .padding(.horizontal, 12)
-                            .padding(.top, 16)
-                        }
-                        BroadcastSectionTitle()
-                        if viewModel.scheduledBroadcasts.isEmpty {
-                            EmptyProfileBroadcastStateView()
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 100)
-                        } else {
+                        if !viewModel.scheduledBroadcasts.isEmpty {
+                            BroadcastSectionTitle()
                             LazyVStack(spacing: 12) {
                                 ForEach(viewModel.scheduledBroadcasts) { broadcast in
-                                    BroadcastCardView(broadcast: .scheduled(broadcast)) {
+                                    BroadcastCardView(
+                                        broadcast: .scheduled(broadcast),
+                                        onJoinTap: { openBroadcast(broadcast) }
+                                    ) {
                                         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                                            broadcastOptionsKind = .scheduled
+                                            broadcastOptionsKind = broadcast.isLive ? .live : .scheduled
                                             optionsPopupVisibleForID = broadcast.id
                                         }
                                     }
                                 }
                             }
+                        }
+
+                        if viewModel.scheduledBroadcasts.isEmpty {
+                            BroadcastSectionTitle()
+                            EmptyProfileBroadcastStateView()
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 100)
                         }
                     }
                     .padding(.horizontal, 20)
@@ -107,19 +114,7 @@ struct ProfileView: View {
                                 }
 
                                 withAnimation { optionsPopupVisibleForID = nil }
-                                Task {
-                                    let didStart = await viewModel.startRoom(id: selectedID)
-                                    if didStart {
-                                        let destination = ChatDestination(
-                                            roomId: selectedID,
-                                            roomTitle: broadcast.title,
-                                            roomOwnerUsername: viewModel.userProfile?.username ?? "",
-                                            roomOwnerUserId: viewModel.userID
-                                        )
-                                        chatDestination = destination
-                                        await viewModel.fetchData(force: true)
-                                    }
-                                }
+                                openBroadcast(broadcast)
                             },
                             onEdit: {
                                 guard let selectedID = optionsPopupVisibleForID,
@@ -182,7 +177,7 @@ struct ProfileView: View {
         }
         .sheet(isPresented: $viewModel.showShareSheet) {
             if let url = viewModel.shareURL {
-                ShareActivityView(items: [url])
+                ShareActivityView(items: [ShareMessage.profile(username: viewModel.userProfile?.username ?? "", url: url)])
             }
         }
         .fullScreenCover(item: $editingBroadcast) { broadcast in
@@ -217,7 +212,9 @@ struct ProfileView: View {
             Text(viewModel.deleteRoomErrorMessage ?? viewModel.startRoomErrorMessage ?? "")
         }
         .loadingOverlay(isPresented: $viewModel.isStartingRoom, message: "Yayın açılıyor...")
-        .fullScreenCover(item: $chatDestination) { destination in
+        .fullScreenCover(item: $chatDestination, onDismiss: {
+            Task { await viewModel.fetchData(force: true) }
+        }) { destination in
             ChatView(
                 roomId: destination.roomId,
                 roomTitle: destination.roomTitle,
@@ -226,6 +223,18 @@ struct ProfileView: View {
             )
         }
     }
+    private func openBroadcast(_ broadcast: ScheduledBroadcast) {
+        Task {
+            guard await viewModel.startRoom(id: broadcast.id) else { return }
+            chatDestination = ChatDestination(
+                roomId: broadcast.id,
+                roomTitle: broadcast.title,
+                roomOwnerUsername: viewModel.userProfile?.username ?? "",
+                roomOwnerUserId: viewModel.userID
+            )
+        }
+    }
+
 }
 
 enum ProfileNavigation: Hashable {
@@ -234,7 +243,7 @@ enum ProfileNavigation: Hashable {
 
 private enum BroadcastOptionsKind: Equatable {
     case scheduled
-    case past
+    case live
 }
 
 // MARK: - Header Section
@@ -394,44 +403,20 @@ private struct BroadcastOptionsPopUp: View {
                 optionButton(title: "Yayını Düzenle", action: onEdit)
                 optionDivider
                 optionButton(title: isDeletingRoom ? "Yayın Siliniyor..." : "Yayını Sil", isDestructive: true, action: onDelete)
-            case .past:
-                pastDeleteButton
+            case .live:
+                optionButton(title: "Sohbete Katıl", action: onStart)
             }
 	        }
         .disabled(isStartingRoom || isDeletingRoom)
-        .padding(.vertical, kind == .past ? 0 : 8)
+        .padding(.vertical, 8)
         .frame(maxWidth: 310)
-        .background(backgroundShape)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Color(red: 0.12, green: 0.12, blue: 0.12)))
         .overlay(
             RoundedRectangle(cornerRadius: 20)
-                .stroke(Color.white.opacity(kind == .past ? 0 : 0.05), lineWidth: 1)
+                .stroke(Color.white.opacity(0.05), lineWidth: 1)
         )
         .padding(.horizontal, 40)
         .shadow(color: .black.opacity(0.5), radius: 20, x: 0, y: 10)
-    }
-
-    @ViewBuilder
-    private var backgroundShape: some View {
-        if kind == .past {
-            Color.clear
-        } else {
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(red: 0.12, green: 0.12, blue: 0.12))
-        }
-    }
-
-    private var pastDeleteButton: some View {
-        Button(action: onDelete) {
-            Text(isDeletingRoom ? "Yayın Siliniyor..." : "Yayını Sil")
-                .font(.manrope(.medium, size: 14))
-                .foregroundColor(.white)
-                .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(Color(red: 0.12, green: 0.12, blue: 0.12))
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
     }
 
     private var optionDivider: some View {

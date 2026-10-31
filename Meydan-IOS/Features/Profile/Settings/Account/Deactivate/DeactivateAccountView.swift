@@ -2,8 +2,10 @@ import SwiftUI
 
 struct DeactivateAccountView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var authManager: AuthenticationManager
+    @EnvironmentObject private var appFlowState: AppFlowState
+    @StateObject private var viewModel = DeactiveAccountVM()
     @State private var step: Int = 1
-    @State private var password = ""
     @FocusState private var isFocused: Bool
     
     var body: some View {
@@ -15,9 +17,26 @@ struct DeactivateAccountView: View {
                 if step == 1 {
                     DeactivateConfirmationStep(onYes: { step = 2 }, onNo: { dismiss() })
                 } else if step == 2 {
-                    DeactivatePasswordStep(password: $password, onConfirm: { step = 3 }, isFocused: _isFocused)
+                    DeactivatePasswordStep(
+                        password: $viewModel.password,
+                        isLoading: viewModel.isLoading,
+                        errorMessage: viewModel.errorMessage,
+                        onConfirm: {
+                            Task {
+                                let success = await viewModel.deactivateAccount()
+                                if success {
+                                    step = 3
+                                }
+                            }
+                        },
+                        isFocused: _isFocused
+                    )
                 } else {
-                    DeactivateFinalStep(onClose: { dismiss() })
+                    DeactivateFinalStep(onClose: {
+                        dismiss()
+                        authManager.logout()
+                        appFlowState.navigate(to: .auth)
+                    })
                 }
             }
             .padding(.top, 64) // Header üstüne binmesin diye güvenlik boşluğu
@@ -26,7 +45,13 @@ struct DeactivateAccountView: View {
             VStack {
                 HStack(spacing: 16) {
                     Button {
-                        if step == 1 { dismiss() } else if step == 2 { step = 1 } else { dismiss() }
+                        if step == 1 { dismiss() } 
+                        else if step == 2 { step = 1 } 
+                        else {
+                            dismiss()
+                            authManager.logout()
+                            appFlowState.navigate(to: .auth)
+                        }
                     } label: {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 20, weight: .bold))
@@ -103,6 +128,8 @@ private struct DeactivateConfirmationStep: View {
 
 private struct DeactivatePasswordStep: View {
     @Binding var password: String
+    var isLoading: Bool
+    var errorMessage: String?
     let onConfirm: () -> Void
     @State private var isSecure = true
     @FocusState var isFocused: Bool
@@ -146,17 +173,34 @@ private struct DeactivatePasswordStep: View {
             .padding(.horizontal, 24)
             .foregroundColor(.white)
             
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.manrope(.medium, size: 14))
+                    .foregroundColor(Color(hex: "#FF5C5C"))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 24)
+            }
+            
             Button(action: onConfirm) {
-                Text("Onayla")
-                    .font(.manrope(.bold, size: 16))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(password.isEmpty ? Color.white.opacity(0.1) : Color.branding)
-                    .cornerRadius(12)
+                if isLoading {
+                    ProgressView()
+                        .tint(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(Color.branding)
+                        .cornerRadius(12)
+                } else {
+                    Text("Onayla")
+                        .font(.manrope(.bold, size: 16))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(password.isEmpty ? Color.white.opacity(0.1) : Color.branding)
+                        .cornerRadius(12)
+                }
             }
             .padding(.horizontal, 24)
-            .disabled(password.isEmpty)
+            .disabled(password.isEmpty || isLoading)
         }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
@@ -193,6 +237,17 @@ private struct DeactivateFinalStep: View {
                 RoundedRectangle(cornerRadius: 24)
                     .fill(Color.white.opacity(0.05))
             )
+            .padding(.horizontal, 24)
+            
+            Button(action: onClose) {
+                Text("Giriş Ekranına Dön")
+                    .font(.manrope(.bold, size: 16))
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 52)
+                    .background(Color.branding)
+                    .cornerRadius(12)
+            }
             .padding(.horizontal, 24)
         }
     }

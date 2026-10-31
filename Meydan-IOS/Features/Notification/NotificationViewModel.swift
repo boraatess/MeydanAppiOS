@@ -20,8 +20,8 @@ final class NotificationBadgeManager: ObservableObject {
     func refresh() async {
         do {
             let response = try await notificationService.fetchNotifications()
-            let items = response.notifications.map(NotificationMapper.map)
-            hasUnreadNotifications = items.contains { !$0.isRead }
+            let items = NotificationMapper.deduplicate(response.notifications.map(NotificationMapper.map))
+            hasUnreadNotifications = response.unreadCount.map { $0 > 0 } ?? items.contains { !$0.isRead }
         } catch {
             print("DEBUG: Bildirim badge durumu alınamadı: \(error.localizedDescription)")
         }
@@ -30,6 +30,13 @@ final class NotificationBadgeManager: ObservableObject {
 
 @MainActor
 final class NotificationViewModel: ObservableObject {
+    @Published private(set) var currentPage = 1
+    @Published private(set) var totalPages = 1
+    @Published private(set) var isLoadingMore = false
+    @Published var loadMoreError: String?
+    private var pageLimit = 20
+    private var unreadCount: Int?
+    var hasMorePages: Bool { currentPage < totalPages }
     @Published var notifications: [NotificationItem] = []
     @Published var isLoading = false
     @Published var errorMessage: String?
@@ -79,7 +86,8 @@ final class NotificationViewModel: ObservableObject {
         guard let index = notifications.firstIndex(where: { $0.id == notification.id }) else { return }
         let shouldSync = !notifications[index].isRead
         notifications[index].isRead = true
-        NotificationBadgeManager.shared.setHasUnread(notifications.contains { !$0.isRead })
+        if shouldSync, let count = unreadCount { unreadCount = max(0, count - 1) }
+        NotificationBadgeManager.shared.setHasUnread(unreadCount.map { $0 > 0 } ?? notifications.contains { !$0.isRead })
 
         guard shouldSync, !markingReadNotificationIds.contains(notification.id) else { return }
         markingReadNotificationIds.insert(notification.id)
@@ -88,8 +96,20 @@ final class NotificationViewModel: ObservableObject {
             defer { markingReadNotificationIds.remove(notification.id) }
 
             do {
-                _ = try await notificationService.markAsRead(id: notification.id)
+                let response = try await notificationService.markAsRead(id: notification.id)
+                try validateActionResponse(response)
+                for index in notifications.indices {
+                    notifications[index].isRead = true
+                }
+                unreadCount = 0
+                NotificationBadgeManager.shared.setHasUnread(false)
             } catch {
+                if let index = notifications.firstIndex(where: { $0.id == notification.id }) {
+                    notifications[index].isRead = false
+                }
+                unreadCount = unreadCount.map { $0 + 1 }
+                NotificationBadgeManager.shared.setHasUnread(true)
+                errorMessage = error.localizedDescription
                 print("DEBUG: Bildirim okundu bilgisi gönderilemedi. notificationId=\(notification.id), error=\(error.localizedDescription)")
             }
         }
@@ -97,12 +117,12 @@ final class NotificationViewModel: ObservableObject {
 
     func markAllAsRead() {
         Task {
-            await markAllAsReadOnServer()
+            _ = await markAllAsReadOnServer()
         }
     }
 
     func refreshAndMarkAllAsRead() async {
-        await markAllAsReadOnServer()
+        guard await markAllAsReadOnServer() else { return }
         await loadNotifications()
     }
 
@@ -135,8 +155,7 @@ final class NotificationViewModel: ObservableObject {
 
             let access = try await RoomAccessHelper.validateAccess(
                 roomId: resolvedRoomId,
-                roomOwnerUserId: room.host._id,
-                roomService: roomService
+                roomOwnerUserId: room.host._id
             )
             await showAccessMessageIfNeeded(access?.message)
 
@@ -155,14 +174,17 @@ final class NotificationViewModel: ObservableObject {
 
     func profileDestination(for notification: NotificationItem) -> ProfileNavigation? {
         guard notification.buttonStyle == .active,
-              notification.actionKind == .openProfile,
-              let userId = notification.actorUserId?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !userId.isEmpty else { return nil }
+              notification.actionKind == .openProfile else { return nil }
+
+        let userId = notification.actorUserId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let username = notification.actorUsername?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+
+        guard !userId.isEmpty || !username.isEmpty else { return nil }
 
         return .otherProfile(
             userId: userId,
-            name: notification.actorName ?? notification.actorUsername ?? "",
-            username: notification.actorUsername ?? ""
+            name: notification.actorName ?? username,
+            username: username
         )
     }
 
@@ -188,13 +210,20 @@ final class NotificationViewModel: ObservableObject {
     }
 
     private func loadNotifications() async {
+        guard !isLoading, !isLoadingMore else { return }
+        loadMoreError = nil
         isLoading = true
         errorMessage = nil
 
         do {
-            let response = try await notificationService.fetchNotifications()
-            notifications = response.notifications.map(NotificationMapper.map)
-            NotificationBadgeManager.shared.setHasUnread(notifications.contains { !$0.isRead })
+            let response = try await notificationService.fetchNotifications(page: 1, limit: 20)
+            let mapped = response.notifications.map(NotificationMapper.map)
+            notifications = NotificationMapper.deduplicate(mapped)
+            currentPage = response.page ?? 1
+            totalPages = response.totalPages ?? 1
+            pageLimit = response.limit ?? 20
+            unreadCount = response.unreadCount
+            NotificationBadgeManager.shared.setHasUnread(unreadCount.map { $0 > 0 } ?? notifications.contains { !$0.isRead })
             isLoading = false
         } catch {
             isLoading = false
@@ -202,15 +231,46 @@ final class NotificationViewModel: ObservableObject {
         }
     }
 
-    private func markAllAsReadOnServer() async {
+    func loadNextPage() async {
+        guard !isLoading, !isLoadingMore, hasMorePages else { return }
+        isLoadingMore = true
+        loadMoreError = nil
+        defer { isLoadingMore = false }
         do {
-            _ = try await notificationService.markAllAsRead()
+            let response = try await notificationService.fetchNotifications(page: currentPage + 1, limit: pageLimit)
+            guard let page = response.page, page == currentPage + 1, let pages = response.totalPages else {
+                throw NetworkError.serverError(message: "Sayfalama bilgisi doğrulanamadı.")
+            }
+            notifications = NotificationMapper.deduplicate(notifications + response.notifications.map(NotificationMapper.map))
+            currentPage = page
+            totalPages = pages
+            pageLimit = response.limit ?? pageLimit
+            unreadCount = response.unreadCount ?? unreadCount
+            NotificationBadgeManager.shared.setHasUnread(unreadCount.map { $0 > 0 } ?? notifications.contains { !$0.isRead })
+        } catch {
+            loadMoreError = error.localizedDescription
+        }
+    }
+
+    private func markAllAsReadOnServer() async -> Bool {
+        do {
+            let response = try await notificationService.markAllAsRead()
+            try validateActionResponse(response)
             for index in notifications.indices {
                 notifications[index].isRead = true
             }
+            unreadCount = 0
             NotificationBadgeManager.shared.setHasUnread(false)
+            return true
         } catch {
             errorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    private func validateActionResponse(_ response: NotificationActionResponse) throws {
+        guard response.success != false else {
+            throw NetworkError.serverError(message: response.message ?? "Bildirimler okundu olarak güncellenemedi.")
         }
     }
 }

@@ -5,19 +5,11 @@ class ProfileViewModel: ObservableObject {
     
     struct CachedData {
         let userProfile: UserProfile?
-        let pastBroadcasts: [PastBroadcast]
         let scheduledBroadcasts: [ScheduledBroadcast]
         let userID: String
     }
     
-    // Hangi sekmenin seçili olduğunu tutan durum.
-    enum ProfileTab {
-        case scheduled, past
-    }
-    
-    @Published var selectedTab: ProfileTab = .scheduled
     @Published var userProfile: UserProfile? = .placeholder
-    @Published var pastBroadcasts: [PastBroadcast] = []
     @Published var scheduledBroadcasts: [ScheduledBroadcast] = []
     @Published var userID = ""
     @Published var shareURL: URL? = nil
@@ -67,7 +59,7 @@ class ProfileViewModel: ObservableObject {
     }
 
     func onAppear() async {
-        await fetchData()
+        await fetchData(force: true)
     }
 
     func startRoom(id: String) async -> Bool {
@@ -86,18 +78,30 @@ class ProfileViewModel: ObservableObject {
         do {
             let room = try await RoomService.shared.fetchRoom(id: roomId)
             // Live rooms can be reopened without sending another start request.
-            if room.status == 1 { return true }
+            if room.status == 1 {
+                markRoomLive(id: roomId)
+                return true
+            }
             guard room.status == 0 else {
                 startRoomErrorMessage = "Bu yayın artık başlatılamıyor. Lütfen yayın listesini yenileyin."
                 return false
             }
             _ = try await RoomService.shared.startRoom(id: roomId)
+            markRoomLive(id: roomId)
             return true
         } catch {
             startRoomErrorMessage = error.localizedDescription
             print("DEBUG: Yayın başlatılırken hata oluştu: \(error.localizedDescription)")
             return false
         }
+    }
+
+    private func markRoomLive(id: String) {
+        if let index = scheduledBroadcasts.firstIndex(where: { $0.id == id }) {
+            scheduledBroadcasts[index].isLive = true
+            scheduledBroadcasts = ScheduledBroadcast.orderedForProfile(scheduledBroadcasts)
+        }
+        AppMemoryCache.shared.removeValue(forKey: cacheKey)
     }
 
     func deleteRoom(id: String) async -> Bool {
@@ -125,24 +129,6 @@ class ProfileViewModel: ObservableObject {
         }
     }
 
-    // /api/user/share/u/{username}
-
-    func fetchBroadcasts() {
-        // Broadcasts verileri şimdilik mock kalabilir veya başka endpointten çekilebilir
-        self.pastBroadcasts = [
-            .init(title: "Gündem Değerlendirmesi", date: "28.09.2024", duration: "21:30", imageURL: "onboarding1"),
-            .init(title: "Yeni Sezon Analizi", date: "01.10.2024", duration: "22:00", imageURL: "onboarding3")
-        ]
-        
-        self.scheduledBroadcasts = [
-            .init(title: "Siyaset Meydanı", date: "24.09.2024", time: "43:12", imageURL: "onboarding1"),
-            .init(title: "Teknoloji Sohbetleri", date: "22.09.2024", time: "58:01", imageURL: "onboarding2"),
-            .init(title: "Haftalık Gündem", date: "17.09.2024", time: "33:45", imageURL: "onboarding3")
-            
-        ]
-        
-    }
-    
     func fetchData(force: Bool = false) async {
         if !force,
            let cached: CachedData = AppMemoryCache.shared.value(forKey: cacheKey, maxAge: cacheTTL) {
@@ -164,13 +150,14 @@ class ProfileViewModel: ObservableObject {
             self.userProfile = UserProfile(
                 id: resolvedUserId,
                 name: user.fullName ?? "İsimsiz Kullanıcı",
-                username: user.username ?? "user",
+                username: Self.formattedUsername(user.username ?? "user"),
                 bio: user.profile?.bio ?? "Henüz bir biyografi eklemedin.",
-                streamCount: 0,
+                streamCount: userProfile?.id == resolvedUserId ? (userProfile?.streamCount ?? 0) : 0,
                 followersCount: user.followersCount ?? user.profile?.followers?.count ?? 0,
                 followingCount: user.followingCount ?? user.profile?.following?.count ?? 0,
                 profileImageURL: user.profile?.avatar ?? "",
-                email: user.email ?? ""
+                email: user.email ?? "",
+                authProvider: user.authProvider
             )
 
             await fetchUserRooms(with: resolvedUserId)
@@ -202,9 +189,10 @@ class ProfileViewModel: ObservableObject {
 	            .map { room in
 	                let scheduledDate = parsedDate(from: room.date) ?? Date()
 	                let username = room.host.username.isEmpty ? userProfile?.username ?? "" : room.host.username
-	                let avatar = room.host.profile?.avatar ?? userProfile?.profileImageURL ?? ""
+	                let avatar = room.host.profileAvatar ?? userProfile?.profileImageURL ?? ""
 	                return ScheduledBroadcast(
 	                    id: room._id,
+                            isLive: room.status == 1,
 	                    title: room.title,
 	                    date: formattedDate(from: room.date),
 	                    time: formattedTime(from: room.date),
@@ -212,29 +200,14 @@ class ProfileViewModel: ObservableObject {
 	                    scheduledDate: scheduledDate,
 	                    categoryId: room.category?._id,
 	                    categoryName: room.category?.name,
+	                    fullName: room.host.fullName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? userProfile?.name ?? "" : room.host.fullName,
 	                    username: username,
 	                    profileImageURL: avatar
 	                )
 	            }
 
-        pastBroadcasts = rooms
-            .filter { $0.status != 0 && $0.status != 1 }
-            .map { room in
-	                PastBroadcast(
-	                    id: room._id,
-	                    title: room.title,
-	                    date: formattedDate(from: room.date),
-	                    duration: formattedDuration(from: room.details),
-	                    imageURL: room.image?.isEmpty == false ? room.image! : "onboarding1",
-	                    username: room.host.username.isEmpty ? userProfile?.username ?? "" : room.host.username,
-	                    profileImageURL: room.host.profile?.avatar ?? userProfile?.profileImageURL ?? ""
-	                )
-	            }
-        
-        print("scheduled Broadcasts: \(scheduledBroadcasts)")
-        print("past Broadcasts : \(pastBroadcasts)")
+        scheduledBroadcasts = ScheduledBroadcast.orderedForProfile(scheduledBroadcasts)
 
-        
         if let profile = userProfile {
             userProfile = UserProfile(
                 id: profile.id,
@@ -245,7 +218,8 @@ class ProfileViewModel: ObservableObject {
                 followersCount: profile.followersCount,
                 followingCount: profile.followingCount,
                 profileImageURL: profile.profileImageURL,
-                email: profile.email
+                email: profile.email,
+                authProvider: profile.authProvider
             )
         }
     }
@@ -254,7 +228,6 @@ class ProfileViewModel: ObservableObject {
         AppMemoryCache.shared.set(
             CachedData(
                 userProfile: userProfile,
-                pastBroadcasts: pastBroadcasts,
                 scheduledBroadcasts: scheduledBroadcasts,
                 userID: userID
             ),
@@ -264,7 +237,6 @@ class ProfileViewModel: ObservableObject {
 
     private func apply(_ cached: CachedData) {
         userProfile = cached.userProfile
-        pastBroadcasts = cached.pastBroadcasts
         scheduledBroadcasts = cached.scheduledBroadcasts
         userID = cached.userID
     }
@@ -285,18 +257,6 @@ class ProfileViewModel: ObservableObject {
         return Self.timeFormatter.string(from: date)
     }
 
-    private func formattedDuration(from details: [RoomDetailResponse]?) -> String {
-        guard let startDateString = details?.compactMap(\.startDate).first,
-              let startDate = parsedDate(from: startDateString) else {
-            return "-"
-        }
-
-        let seconds = max(Int(Date().timeIntervalSince(startDate)), 0)
-        let minutes = seconds / 60
-        let remainingSeconds = seconds % 60
-        return String(format: "%02d:%02d", minutes, remainingSeconds)
-    }
-    
     private static func formattedUsername(_ value: String) -> String {
         value.hasPrefix("@") ? value : "@\(value)"
     }

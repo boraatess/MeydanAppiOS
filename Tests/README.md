@@ -156,3 +156,30 @@ swiftc -module-cache-path /tmp/meydan-swift-cache \
   -o /tmp/meydan-hobbies-tests
 /tmp/meydan-hobbies-tests
 ```
+
+## Profil yayın sıralaması
+
+```sh
+swiftc -module-cache-path /tmp/meydan-swift-cache \
+  Meydan-IOS/Models/UserProfileModel.swift Tests/ProfileBroadcastOrderTests.swift \
+  -o /tmp/meydan-profile-order-tests
+/tmp/meydan-profile-order-tests
+```
+
+Canlı yayınların planlanan yayınlardan önce gelmesi, planlı yayının canlıya geçişi,
+tarih sıralaması, eşit tarihlerde kararlı sıralama ve boş liste kontrol edilir.
+Cihazda profil üst bilgisinin sabit kaldığını, geçmiş yayınların görünmediğini,
+yayın başlatıldıktan ve sohbetten dönüldükten sonra listenin yenilendiğini kontrol edin.
+
+## RTDB anket sonuçları
+
+```sh
+swiftc -module-cache-path /tmp/meydan-swift-cache \
+  Meydan-IOS/Models/RealtimePoll.swift Tests/RealtimePollTests.swift \
+  -o /tmp/meydan-rtdb-poll-tests
+/tmp/meydan-rtdb-poll-tests
+```
+
+Sıfır oy, sunucudaki gerçek oy dağılımı, bitiş zamanı, sayısal anahtarlı RTDB seçenek
+nesneleri, seçenek ID sırası, çoklu seçim ve bozuk verinin reddi kontrol edilir.
+İki cihazda anket açma/oylama/sonlandırma ve odaya tekrar girme akışını doğrulayın.

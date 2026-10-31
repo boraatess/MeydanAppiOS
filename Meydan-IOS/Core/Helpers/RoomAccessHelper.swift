@@ -4,8 +4,7 @@ import Foundation
 enum RoomAccessHelper {
     static func validateAccess(
         roomId: String,
-        roomOwnerUserId: String? = nil,
-        roomService: RoomServiceProtocol = RoomService.shared
+        roomOwnerUserId: String? = nil
     ) async throws -> RoomAccessResponse? {
         let trimmedRoomId = roomId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedRoomId.isEmpty else {
@@ -21,31 +20,8 @@ enum RoomAccessHelper {
             throw NetworkError.serverError(message: "Engellediğiniz kullanıcının yayınına katılamazsınız.")
         }
 
-        if let roomOwnerUserId = roomOwnerUserId?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !roomOwnerUserId.isEmpty,
-           let currentUserId = try? await currentUserId(),
-           currentUserId == roomOwnerUserId {
-            return nil
-        }
-
-        let response = try await roomService.checkRoomAccess(id: trimmedRoomId)
-        guard response.isAccessible else {
-            throw NetworkError.serverError(message: response.message ?? "Bu sohbet odasına erişim izniniz yok.")
-        }
-
-        return response
-    }
-
-    private static var cachedCurrentUserId: String?
-
-    private static func currentUserId() async throws -> String {
-        if let cachedCurrentUserId, !cachedCurrentUserId.isEmpty {
-            return cachedCurrentUserId
-        }
-
-        let response = try await AuthService.shared.getMe()
-        let userId = response.user.resolvedId ?? ""
-        cachedCurrentUserId = userId
-        return userId
+        // The v1 API authorizes admission in POST /rooms/viewers/join.
+        // ChatViewModel performs that mutation once and handles rejection before enabling chat.
+        return nil
     }
 }

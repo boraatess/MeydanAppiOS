@@ -30,6 +30,9 @@ struct PollResultsView: View {
                     .font(.manrope(.bold, size: 18))
                     .foregroundColor(.white)
                 
+                if let error = viewModel.pollSyncError {
+                    Text(error).font(.footnote).foregroundColor(.red)
+                } else {
                 VStack(spacing: 16) {
                     ForEach(0..<viewModel.activePollOptions.count, id: \.self) { index in
                         let percentage = viewModel.getPercentage(for: index)
@@ -42,9 +45,12 @@ struct PollResultsView: View {
                                     .frame(height: 56)
                                 
                                 // Result bar
-                                RoundedRectangle(cornerRadius: 12)
-                                    .fill(resultBarColor(for: index).opacity(0.6))
-                                    .frame(width: CGFloat(percentage) / 100 * (UIScreen.main.bounds.width - 48), height: 56)
+                                GeometryReader { geometry in
+                                    RoundedRectangle(cornerRadius: 12)
+                                        .fill(resultBarColor(for: index).opacity(0.6))
+                                        .frame(width: geometry.size.width * CGFloat(percentage) / 100, height: 56)
+                                }
+                                .frame(height: 56)
                                 
                                 HStack {
                                     Text(viewModel.activePollOptions[index])
@@ -60,6 +66,8 @@ struct PollResultsView: View {
 	                        }
 	                    }
 	                }
+
+                }
 
                 if viewModel.isCurrentUserRoomOwner && viewModel.pollState == .active {
                     Divider()

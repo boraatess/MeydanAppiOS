@@ -52,8 +52,8 @@ Arama mevcut birleşik `/search?q=...&type=all&page=1&limit=20` yolunu kullanır
 - `POST /auth/refresh-token`: örnek `refreshToken` alanını içeriyor; mevcut uygulamada
   refresh token saklama/yenileme akışı yok. Otomatik yeniden deneme eklenmedi.
 - `GET /social/search`: kişi araması için alternatif; uygulama birleşik aramayı kullanıyor.
-- `GET /rooms/:id/poll`: mevcut anket detayları yerel state'ten geliyor. Response örneği
-  bulunmadığından ayrıntı modelini tahminle sunucuya taşımadık.
+- `GET /rooms/:id/poll`: kullanılmıyor; anket detayları ve sonuçları doğrulanan RTDB
+  `messages/{roomId}/poll` sözleşmesinden gerçek zamanlı okunuyor.
 - Koleksiyonda karşılığı olmayan yollar korundu: email değiştirme/doğrulama, kullanıcı/oda
   paylaşım linkleri, oda erişim kontrolü/katılımcılar, gecikmeli kapatma, tek bildirim okuma.
   Bunların yeni sunucuda çalıştığı doğrulanmadı. Özellikle tek bildirim okuma tümünü okuma
@@ -194,3 +194,64 @@ sessizce boş listeye dönüşmesi kaldırıldı. Favoriler ekranı açılışta
 engel filtresi hazır değilse önce yükler ve yükleme/hata durumunu ayrı gösterir.
 Böylece henüz filtre hazır değilken “favorin yok” gösterilmez. Engelli yayıncılar gizli kalır.
 Cihazdaki tüm görünürlük koşullarının doğrulanması için tekrar deneme gerekir.
+
+## 15 Ekim — profil kartları ve sohbet Firebase oturumu
+
+Planlanan/geçmiş yayın kartları host.fullName, eksikse profil sahibinin adıyla beslenir;
+ad yoksa kullanıcı adı gösterilir. Avatar eşlemesi host.avatar alanını da destekler.
+
+Sohbet dinleyicilerinden ve mesaj göndermeden önce Firebase oturumu ve SDK ID token
+alımı kontrol edilir. RTDB dinleyici iptali ve mesaj yazma hataları kullanıcıya gösterilir;
+başarısız mesaj metni giriş alanı boşsa geri konur. Uygulama logout'u Firebase'i de kapatır.
+Custom token gelmeyen normal/Apple girişinde önceki Firebase oturumu temizlenir;
+Google girişinde yeni açılmış Google/Firebase oturumu açıkça korunur.
+
+Backend access/refresh JWT'si Firebase custom token yerine kullanılamaz. Önceki gerçek
+register örneğinde firebaseToken yoktu; local/Apple kullanıcılar için backend'in Firebase
+custom token sağlaması veya belgelenmiş ayrı bir edinme akışı gerekir. Endpoint uydurulmadı.
+Firebase UID ile backend user ID eşleşmesi ve RTDB kuralları canlı ortamda doğrulanmadı.
+
+## 16 Ekim — RTDB katılımcı listesi
+
+Android akışıyla uyumlu olarak `fetchRoomViewers` artık
+`https://meydan-new.europe-west1.firebasedatabase.app` veritabanındaki
+`rooms/{roomId}/viewers` yolunu `getData()` ile tek seferlik okur. Child key kullanıcı
+ID'sidir; objeden username, fullName ve avatar çözülür. Boş snapshot boş liste döndürür;
+okuma/izin hataları boş listeye çevrilmez. Katılımcı paneli her açılışta yeniden yükler,
+engellenen kullanıcılar UI'da filtrelenir. Realtime listener eklenmedi.
+
+Canlı kişi sayısı rozeti de aynı kaynağı kullanır; mevcut 60 saniyelik yenilemesi korunur.
+Odaya katılma/ayrılma REST istekleri değişmedi. Firebase oturumu ve yeni veritabanının
+security rules erişimi cihazda doğrulanmalıdır.
+
+## Anket sonuçlarında sahte başlangıç oyları düzeltmesi
+
+Anket oluşturulurken her seçeneğe `Int.random(in: 1...50)` ile örnek oy ekleniyordu.
+Bu nedenle hiç oy kullanılmadan yüzdeler görünüyordu. Örnek oylar kaldırıldı; yeni
+anket boş sayaçla başlar ve toplam sıfırken tüm yüzdeler sıfırdır. Oluşturma başarılı
+olmadan yerel anket aktifleşmez; oy isteği başarısızsa sayaç artmaz. Aynı cihazdaki
+tekrarlı gönderimler engellenir. Sonuç çubuğu genişliği ekran yerine kendi satırının
+genişliğinden hesaplanır.
+
+## RTDB anket sonuçları
+
+Paylaşılan Firebase verisi salt okunur REST isteğiyle doğrulandı:
+`messages/{roomId}/poll` altında `question`, `allowMultiple`, `isActive`, milisaniye
+cinsinden `createdAt` / `expiresAt` ve `options: [{id, text, votes}]` var.
+`messages/{roomId}/poll_votes/{backendUserId}` ise seçilen seçenek ID'lerinin dizisi.
+
+- Sonuçlar `.value` dinleyicisiyle `options[].votes` üzerinden hesaplanır; istemci oy
+  sayacı artırmaz. Başarılı HTTP yanıtı da toplamlara ayrıca eklenmez.
+- Oluşturma, oy verme ve sonlandırma mevcut HTTP API üzerinden yapılır; RTDB'ye
+  doğrudan yazılmaz. Oy isteği görüntüdeki indeks yerine gerçek seçenek ID'sini taşır.
+- Çoklu seçim `allowMultiple` ile yönetilir. Kullanıcının kendi oy kaydı okunmadan
+  gönderim açılmaz; oy vermiş kullanıcı sonuç ekranına gider.
+- Yeni anket kimliği `createdAt` ile takip edilir. Anket silinirse ekran state'i
+  temizlenir; `isActive` ve `expiresAt` bitiş durumunu belirler.
+- Odadan çıkışta dinleyiciler ve süre zamanlayıcısı kaldırılır. Hatalı sonuç / izin
+  hatası sıfır oy gibi sunulmaz; arayüzde hata gösterilir.
+- Backend yeni anket oluştururken önceki `poll_votes` kayıtlarını temizlemelidir;
+  paylaşılan oy kaydı biçiminde anket kimliği bulunmuyor.
+
+Model testleri sıfır oy, gerçek toplamlar, süre dolması, sıralanmamış seçenek ID'leri,
+çoklu seçim ve bozuk verileri kapsar. İki oturumla canlı oy akışı cihazda doğrulanmalı.

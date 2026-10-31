@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import FirebaseCore
 import GoogleMobileAds
 
@@ -21,7 +20,6 @@ struct MeydanApp: App {
     @StateObject private var appFlowState = AppFlowState()
     @State private var isBootstrapping = false
     @State private var isSplashFinished = false
-    @State private var verifyPollCancellable: AnyCancellable?
     
     var body: some Scene {
         WindowGroup {
@@ -59,7 +57,10 @@ struct MeydanApp: App {
             .onChange(of: scenePhase) { phase in
                 connectivityMonitor.setActive(phase == .active)
                 if phase == .active && authManager.isAuthenticated {
-                    Task { await blockedUsers.refresh() }
+                    Task {
+                        await PushNotificationManager.shared.refreshPermissionAndRegistration()
+                        await blockedUsers.refresh()
+                    }
                 }
             }
             .preferredColorScheme(.dark)
@@ -74,31 +75,23 @@ struct MeydanApp: App {
             }
             .onReceive(NotificationCenter.default.publisher(for: .apiSessionExpired)) { _ in
                 authManager.logout()
-                stopVerifyEmailPolling()
                 appFlowState.navigate(to: .auth)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .emailVerificationCompleted)) { _ in
+                guard authManager.isAuthenticated else { return }
+                Task { await runBootstrap() }
             }
             .onChange(of: authManager.isAuthenticated) { isAuth in
                 if isAuth {
                     Task { await runBootstrap() }
                 } else {
                     TokenStorage.shared.clear()
-                    stopVerifyEmailPolling()
                     if isSplashFinished {
                         let hasSeenOnboarding = UserDefaults.standard.bool(forKey: "hasSeenOnboarding")
                         appFlowState.navigate(to: hasSeenOnboarding ? .auth : .onboarding)
                     }
                 }
             }
-    // MARK: - Navigation & Polling Control
-    .onChange(of: appFlowState.route) { newRoute in
-        if authManager.isAuthenticated, case .verifyEmail = newRoute {
-            if verifyPollCancellable == nil {
-                startVerifyEmailPolling()
-            }
-        } else {
-            stopVerifyEmailPolling()
-        }
-    }
 }
 }
 
@@ -181,8 +174,7 @@ private func runBootstrap(isInitial: Bool = false) async {
     do {
         let me = try await AuthService().getMe()
         let user = me.user
-        // TEMPORARY BYPASS: Email verification skip
-        let isConfirmed = true // user.confirmed ?? false
+        let isConfirmed = user.confirmed ?? false
         let hobbies = user.profile?.hobbies ?? []
         
         if !isConfirmed {
@@ -215,28 +207,11 @@ private func runBootstrap(isInitial: Bool = false) async {
                 TokenStorage.shared.clear()
                 authManager.logout()
                 appFlowState.navigate(to: .auth)
-            } else if appFlowState.route == .auth {
-                appFlowState.navigate(to: .main)
             }
         }
     } catch {
         guard authManager.isAuthenticated else { return }
-        if appFlowState.route == .auth {
-            appFlowState.navigate(to: .main)
-        }
     }
 }
 
-private func startVerifyEmailPolling() {
-    verifyPollCancellable?.cancel()
-    // Süreyi 5 saniye olarak güncelliyoruz (Daha makul)
-    verifyPollCancellable = Timer.publish(every: 5.0, on: .main, in: .common)
-        .autoconnect()
-        .sink { _ in Task { await runBootstrap() } }
-}
-    
-    private func stopVerifyEmailPolling() {
-        verifyPollCancellable?.cancel()
-        verifyPollCancellable = nil
-    }
 }

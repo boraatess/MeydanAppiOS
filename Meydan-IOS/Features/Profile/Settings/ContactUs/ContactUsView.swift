@@ -4,9 +4,7 @@ struct ContactUsView: View {
     
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = ContactUsViewModel()
-    @State private var showAttachmentOptions = false
     @State private var showImagePicker = false
-    @State private var imagePickerSource: UIImagePickerController.SourceType = .photoLibrary
     @State private var showDropdown = false
     
     let topics = ["Teknik Sorun", "Şikayet", "Öneri / Geri Bildirim"]
@@ -98,7 +96,7 @@ struct ContactUsView: View {
                                     .foregroundColor(.white.opacity(0.8))
                                 
                                 Button {
-                                    showAttachmentOptions = true
+                                    showImagePicker = true
                                 } label: {
                                     Group {
                                         if let image = viewModel.selectedImage {
@@ -169,19 +167,8 @@ struct ContactUsView: View {
             }
         }
         .navigationBarHidden(true)
-        .confirmationDialog("Fotoğraf Ekle", isPresented: $showAttachmentOptions, titleVisibility: .visible) {
-            Button("Kamera") {
-                imagePickerSource = .camera
-                showImagePicker = true
-            }
-            Button("Galeri") {
-                imagePickerSource = .photoLibrary
-                showImagePicker = true
-            }
-            Button("İptal", role: .cancel) { }
-        }
         .sheet(isPresented: $showImagePicker) {
-            UnifiedImagePicker(image: $viewModel.selectedImage, sourceType: imagePickerSource)
+            UnifiedImagePicker(image: $viewModel.selectedImage, sourceType: .photoLibrary)
         }
     }
 }

@@ -16,6 +16,7 @@ struct BroadcastCardView: View {
     var showsNotificationButton: Bool = false
     var isNotificationSubscribed: Bool = false
     var onNotificationTap: () -> Void = {}
+    var onJoinTap: (() -> Void)? = nil
     let onMenuTap: () -> Void
     
     var body: some View {
@@ -39,12 +40,12 @@ struct BroadcastCardView: View {
                 
                 // Üst Satır: Planlandı Bilgisi ve Menü
                 HStack(alignment: .top) {
-                    if case .scheduled = broadcast {
+                    if case .scheduled(let item) = broadcast {
                         HStack(spacing: 8) {
                             Circle()
-                                .fill(Color(red: 0.94, green: 0.77, blue: 0.44)) // Sarımsı oval nokta
+                                .fill(item.isLive ? Color.branding : Color(red: 0.94, green: 0.77, blue: 0.44)) // Sarımsı oval nokta
                                 .frame(width: 20, height: 20)
-                            Text("Planlandı")
+                            Text(item.isLive ? "Yayında" : "Planlandı")
                                 .font(.manrope(.semiBold, size: 16))
                                 .foregroundColor(.white)
                         }
@@ -87,7 +88,7 @@ struct BroadcastCardView: View {
                                 .foregroundColor(.white)
                                 .lineLimit(1)
                                 .truncationMode(.tail)
-                            Text(displayUsername)
+                            Text(displayName)
                                 .font(.manrope(.medium, size: 13))
                                 .foregroundColor(.white.opacity(0.8))
                                 .lineLimit(1)
@@ -100,6 +101,17 @@ struct BroadcastCardView: View {
                     }
                     
                     // Koyu Gri Tarih Arka Planı (Pill)
+                    if case .scheduled(let item) = broadcast, item.isLive, let onJoinTap {
+                        Button(action: onJoinTap) {
+                            Text("Sohbete Katıl")
+                                .font(.manrope(.bold, size: 16))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity, minHeight: 56)
+                                .background(Color.branding)
+                                .clipShape(RoundedRectangle(cornerRadius: 16))
+                        }
+                        .buttonStyle(.plain)
+                    } else {
                     HStack(spacing: 12) {
                         HStack {
                             Text(bottomText)
@@ -130,6 +142,7 @@ struct BroadcastCardView: View {
                             .contentShape(Rectangle())
                         }
                     }
+                    }
                 }
                 .padding(.horizontal, 10)
                 .padding(.bottom, 10)
@@ -137,6 +150,7 @@ struct BroadcastCardView: View {
         }
         .frame(maxWidth: width == nil ? .infinity : nil)
         .frame(width: width, height: BroadcastCardLayout.height)
+        .contentShape(RoundedRectangle(cornerRadius: 24))
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
     }
@@ -150,7 +164,7 @@ struct BroadcastCardView: View {
     
     private var bottomText: String {
         switch broadcast {
-        case .scheduled(let b): return "\(b.date) \(b.time)"
+        case .scheduled(let b): return b.isLive ? "Yayında" : "\(b.date) \(b.time)"
         case .past: return "Geçmiş Yayın"
         }
     }
@@ -167,6 +181,16 @@ struct BroadcastCardView: View {
         case .scheduled(let b): return b.username
         case .past(let p): return p.username
         }
+    }
+
+    private var displayName: String {
+        let name: String
+        switch broadcast {
+        case .scheduled(let item): name = item.fullName
+        case .past(let item): name = item.fullName
+        }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? displayUsername : trimmed
     }
 
     private var displayUsername: String {
@@ -231,6 +255,7 @@ struct BroadcastCardView: View {
             .frame(width: geometry.size.width, height: geometry.size.height)
             .clipped()
         }
+        .allowsHitTesting(false)
     }
 
     private var fallbackCoverImage: some View {

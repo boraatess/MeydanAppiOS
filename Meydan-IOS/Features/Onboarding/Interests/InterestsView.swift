@@ -39,16 +39,28 @@ struct InterestsView: View {
                     Spacer()
                 }
                 
-                PrimaryButton(title: "Devam") {
-                    Task {
-                        await viewModel.submitSelectedInterests(authManager: authManager)
-                        viewModel.completeOnboarding()
-                    }
-                }
-                .disabled(viewModel.selectedInterests.count < 3)
-                .opacity(viewModel.selectedInterests.count < 3 ? 0.5 : 1)
             }
-            
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 12) {
+                    if let message = viewModel.submitErrorMessage {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundColor(.red)
+                            .multilineTextAlignment(.center)
+                    }
+                    PrimaryButton(title: "Devam") {
+                        Task {
+                            await viewModel.submitSelectedInterests(authManager: authManager)
+                        }
+                    }
+                    .disabled(viewModel.isLoading || viewModel.selectedInterests.count < 3)
+                    .opacity(viewModel.selectedInterests.count < 3 ? 0.5 : 1)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background(Color.background)
+            }
+
             // Custom top-left back button overlay
             VStack {
                 HStack {

@@ -71,7 +71,10 @@ class RegisterViewModel: ObservableObject {
             hasClientError = true
         }
         
-        if username.isEmpty {
+        if CredentialValidation.containsEmoji(username) {
+            usernameError = "Kullanıcı adı emoji içeremez."
+            hasClientError = true
+        } else if username.isEmpty {
             usernameError = "Kullanıcı Adı boş bırakılamaz."
             hasClientError = true
         }
@@ -144,20 +147,21 @@ class RegisterViewModel: ObservableObject {
                 throw NetworkError.serverError(message: "Google ID Token alınamadı.")
             }
 
+            /*
             // Firebase'e sign-in yap
             let credential = GoogleAuthProvider.credential(
                 withIDToken: googleIdToken,
                 accessToken: result.user.accessToken.tokenString
             )
-            let firebaseResult = try await Auth.auth().signIn(with: credential)
-
-            // Firebase ID token'ını al (backend Firebase Admin SDK ile doğruluyorsa bu çalışır)
-            let firebaseIdToken = try await firebaseResult.user.getIDToken(forcingRefresh: true)
-
+           _ = try await Auth.auth().signIn(with: credential)
+            */
+            
+            print("google id token : \(googleIdToken)")
+            
             #if DEBUG
-            print("DEBUG: [SOCIAL AUTH] provider=google, tokenSource=firebase")
+            print("DEBUG: [SOCIAL AUTH] provider=google, tokenSource=google")
             #endif
-            await sendSocialTokenToBackend(provider: "google", idToken: firebaseIdToken)
+            await sendSocialTokenToBackend(provider: "google", idToken: googleIdToken)
             
         } catch {
             generalErrorMessage = "Google girişi başarısız: \(error.localizedDescription)"
@@ -215,7 +219,7 @@ class RegisterViewModel: ObservableObject {
         do {
             let response = try await authService.socialLogin(request: request)
             if let token = response.token {
-                try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken)
+                try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken, preserveExistingSession: provider == "google")
                 try authManager.login(token: token, refreshToken: response.refreshToken)
                 isLoggedIn = true
                 do {

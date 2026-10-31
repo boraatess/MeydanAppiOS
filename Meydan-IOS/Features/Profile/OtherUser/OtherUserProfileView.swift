@@ -26,6 +26,7 @@ struct OtherUserProfileView: View {
     }
     
     var body: some View {
+        GeometryReader { geometry in
         ZStack {
             Color.background.ignoresSafeArea()
             
@@ -59,8 +60,8 @@ struct OtherUserProfileView: View {
                             .background(RoundedRectangle(cornerRadius: 12).fill(Color.clear))
                     }
                 }
-                .padding(.horizontal, 16)
                 .padding(.top, 16)
+                .padding(.horizontal, 16)
                 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
@@ -68,13 +69,15 @@ struct OtherUserProfileView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             HStack(alignment: .top, spacing: 20) {
                                 profileImage
+                                    .allowsHitTesting(false)
                                 
                                 VStack(alignment: .leading, spacing: 12) {
                                     Text(viewModel.userProfile.name)
                                         .font(.manrope(.bold, size: 22))
                                         .foregroundColor(.white)
+                                        .lineLimit(2)
                                     
-                                    HStack(spacing: 20) {
+                                    HStack(spacing: 12) {
                                         UserStatItem(count: "\(viewModel.userProfile.streamCount)", label: "yayın")
                                         NavigationLink {
                                             FollowRelationsView(
@@ -134,6 +137,7 @@ struct OtherUserProfileView: View {
                                     .foregroundColor(.white)
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 14)
+                                    .padding(.horizontal, 20)
                                     .background(viewModel.isFollowing || viewModel.isBlocked ? Color.white.opacity(0.1) : Color.white.opacity(0.15))
                                     .cornerRadius(12)
                                     .overlay(
@@ -152,24 +156,18 @@ struct OtherUserProfileView: View {
                                     .frame(maxWidth: .infinity, alignment: .center)
                             }
                         }
-                        .padding(.horizontal, 16)
                         .padding(.top, 16)
                         
-                        VStack(spacing: 12) {
-                            Text("Canlı & Planlanan Yayınlar")
-                                .font(.manrope(.bold, size: 18))
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .padding(.horizontal, 16)
-
-                            profileContent
-                        }
+                        profileContent
                     }
+                    .padding(.bottom, 48)
                 }
+                .padding(.horizontal, 16)
                 .pullToRefresh {
                     await viewModel.load(force: true)
                 }
             }
+            .frame(width: max(0, geometry.size.width - 32))
             .padding(.horizontal, 16)
             .blur(radius: showOptions ? 2 : 0)
             
@@ -221,6 +219,9 @@ struct OtherUserProfileView: View {
                     .zIndex(100)
             }
         }
+        .frame(width: geometry.size.width, height: geometry.size.height)
+        }
+        .buttonStyle(.plain)
         .navigationBarHidden(true)
         .task {
             do {
@@ -239,7 +240,7 @@ struct OtherUserProfileView: View {
         }
         .sheet(isPresented: $viewModel.showShareSheet) {
             if let url = viewModel.shareURL {
-                ShareActivityView(items: [url])
+                ShareActivityView(items: [ShareMessage.profile(username: viewModel.userProfile.username, url: url)])
             }
         }
         .sheet(isPresented: $showReportSheet) {
@@ -285,7 +286,7 @@ struct OtherUserProfileView: View {
 
     @ViewBuilder
     private var profileContent: some View {
-        if (viewModel.isLoading || viewModel.isLoadingBroadcasts) && viewModel.scheduledBroadcasts.isEmpty {
+        if (viewModel.isLoading || viewModel.isLoadingBroadcasts) && viewModel.scheduledBroadcasts.isEmpty && viewModel.pastBroadcasts.isEmpty {
             ProgressView()
                 .tint(.white)
                 .frame(maxWidth: .infinity)
@@ -303,37 +304,52 @@ struct OtherUserProfileView: View {
             }
             .padding(24)
         } else {
-            if viewModel.scheduledBroadcasts.isEmpty {
-                VStack {
-                    Spacer(minLength: 100)
-                    EmptyProfileStateView()
-                    Spacer(minLength: 100)
-                }
-                .frame(maxWidth: .infinity)
-            } else {
-                LazyVStack(spacing: 12) {
-                    ForEach(viewModel.scheduledBroadcasts) { broadcast in
-                        BroadcastCardView(
-                            broadcast: .scheduled(broadcast),
-                            showsMenuButton: false,
-                            showsNotificationButton: true,
-                            isNotificationSubscribed: pushManager.isSubscribedToRoom(broadcast.id),
-                            onNotificationTap: {
-                                toggleRoomNotification(roomId: broadcast.id)
-                            },
-                            onMenuTap: {}
-                        )
-                        .padding(.horizontal, 4)
+            VStack(spacing: 16) {
+                if !viewModel.scheduledBroadcasts.isEmpty {
+                    Text("Canlı & Planlanan Yayınlar")
+                        .font(.manrope(.bold, size: 18))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, 16)
+
+                    LazyVStack(spacing: 12) {
+                        ForEach(viewModel.scheduledBroadcasts) { broadcast in
+                            BroadcastCardView(
+                                broadcast: .scheduled(broadcast),
+                                showsMenuButton: false,
+                                showsNotificationButton: true,
+                                isNotificationSubscribed: pushManager.isSubscribedToRoom(broadcast.id),
+                                onNotificationTap: {
+                                    toggleRoomNotification(roomId: broadcast.id)
+                                },
+                                onMenuTap: {}
+                            )
+                        }
                     }
                 }
-                .padding(.top, 12)
+
+                if viewModel.scheduledBroadcasts.isEmpty && viewModel.pastBroadcasts.isEmpty {
+                    Text("Canlı & Planlanan Yayınlar")
+                        .font(.manrope(.bold, size: 18))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, 16)
+
+                    VStack {
+                        Spacer(minLength: 100)
+                        EmptyProfileStateView()
+                        Spacer(minLength: 100)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
             }
         }
     }
 
     private func toggleRoomNotification(roomId: String) {
         Task {
-            await pushManager.requestPermissionAndRegister()
+            await pushManager.requestPermissionAndRegister(openSettingsIfDenied: true)
+            guard pushManager.permissionGranted else { return }
             do {
                 try await pushManager.toggleRoomSubscription(roomId: roomId)
             } catch {
@@ -364,6 +380,8 @@ private struct UserStatItem: View {
                 .font(.manrope(.medium, size: 12))
                 .foregroundColor(.white.opacity(0.6))
         }
+        .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 

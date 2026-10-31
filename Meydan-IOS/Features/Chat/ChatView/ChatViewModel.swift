@@ -8,13 +8,30 @@ class ChatViewModel: ObservableObject {
     // list of messages
     @Published var messages: [Message] = []
     // current message text in the text field
-    @Published var currentMessageText: String = ""
+    static let maxMessageCharacterLimit = 500
+    @Published var currentMessageText: String = "" {
+        didSet {
+            if currentMessageText.count > Self.maxMessageCharacterLimit {
+                currentMessageText = String(currentMessageText.prefix(Self.maxMessageCharacterLimit))
+            }
+        }
+    }
     @Published var messageValidationError: String?
     @Published var pollValidationError: String?
 
     // RTDB properties
     private var messagesHandle: DatabaseHandle?
     private var roomStatusHandle: DatabaseHandle?
+    private var pollHandle: DatabaseHandle?
+    private var ownVoteHandle: DatabaseHandle?
+    private var ownVoteReference: DatabaseReference?
+    private var pollExpiryTimer: Timer?
+    @Published private(set) var realtimePoll: RealtimePoll?
+    @Published private(set) var pollSyncError: String?
+    @Published private(set) var pollVoteSyncError: String?
+    @Published private(set) var isOwnPollVoteLoaded = false
+    @Published private(set) var hasVotedInActivePoll = false
+    var allowsMultiplePollAnswers: Bool { realtimePoll?.allowMultiple ?? false }
     private var connectionTask: Task<Void, Never>?
     @Published var joinRoomError: String?
     @Published private(set) var isJoiningRoom = false
@@ -71,11 +88,12 @@ class ChatViewModel: ObservableObject {
         case ended
     }
     
+    @Published private(set) var isCreatingPoll = false
+    @Published private(set) var isVoting = false
     private var isEndingPoll = false
     @Published var pollState: PollState = .none
     @Published var activePollQuestion: String = ""
     @Published var activePollOptions: [String] = []
-    @Published var pollVotes: [Int: Int] = [:] // Option index -> Vote count
     @Published var showPollVoteSheet = false
     @Published var showPollResultsSheet = false
 
@@ -106,60 +124,72 @@ class ChatViewModel: ObservableObject {
     
     // MARK: - Poll Actions
     @discardableResult
-    func startPoll(question: String, options: [String]) -> Bool {
-        pollValidationError = ([question] + options).compactMap { ContentFilter.warning(for: $0) }.first
+    func startPoll(question: String, options: [String], thisMultiple: Bool = false) async -> Bool {
+        guard !isCreatingPoll, !isVoting, !isEndingPoll, pollState != .active else { return false }
+        let trimmedQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let filteredOptions = options.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        pollValidationError = ([trimmedQuestion] + filteredOptions).compactMap { ContentFilter.warning(for: $0) }.first
         guard pollValidationError == nil else { return false }
-        let filteredOptions = options.filter { !$0.isEmpty }
-        self.activePollQuestion = question
-        self.activePollOptions = filteredOptions
-        self.pollVotes = [:]
-        for i in 0..<activePollOptions.count {
-            pollVotes[i] = Int.random(in: 1...50) // Mock initial votes
+        guard !trimmedQuestion.isEmpty, filteredOptions.count >= 2 else {
+            pollValidationError = "Lütfen anket sorusunu ve en az iki seçeneği girin."
+            return false
         }
-        self.pollState = .active
-        self.showCreatePollSheet = false
-        
-        Task {
-            do {
-                let request = CreatePollRequest(
-                    roomId: roomId,
-                    question: question,
-                    options: filteredOptions
-                )
-                let response = try await RoomService.shared.createPoll(request: request)
-                print("DEBUG: Poll created successfully. Response status: \(response.status ?? ""), message: \(response.message ?? "")")
-            } catch {
-                print("DEBUG: Failed to create poll via API: \(error.localizedDescription)")
+        isCreatingPoll = true
+        defer { isCreatingPoll = false }
+        do {
+            let request = CreatePollRequest(
+                roomId: roomId,
+                question: trimmedQuestion,
+                options: filteredOptions,
+                thisMultiple: thisMultiple
+            )
+            let response = try await RoomService.shared.createPoll(request: request)
+            guard response.success != false else {
+                throw NetworkError.serverError(message: response.message ?? "Anket oluşturulamadı.")
             }
+            showCreatePollSheet = false
+            return true
+        } catch {
+            pollValidationError = error.localizedDescription
+            return false
         }
-        return true
     }
-    
-    func vote(optionIndex: Int) {
-        pollVotes[optionIndex, default: 0] += 1
-        self.showPollVoteSheet = false
-        
+
+    func vote(optionIndices: Set<Int>) {
+        guard pollState == .active, let poll = realtimePoll, poll.isOpen(), pollSyncError == nil, isOwnPollVoteLoaded, pollVoteSyncError == nil,
+              !optionIndices.isEmpty, optionIndices.allSatisfy({ poll.options.indices.contains($0) }),
+              (poll.allowMultiple || optionIndices.count == 1),
+              !isVoting, !isEndingPoll, !hasVotedInActivePoll else { return }
+        let optionIDs = optionIndices.sorted().map { poll.options[$0].id }
+        isVoting = true
         Task {
+            defer { isVoting = false }
             do {
-                let request = VotePollRequest(
-                    roomId: roomId,
-                    optionIds: [optionIndex]
-                )
+                let request = VotePollRequest(roomId: roomId, optionIds: optionIDs)
                 let response = try await RoomService.shared.votePoll(request: request)
-                print("DEBUG: Vote submitted successfully. Response status: \(response.status ?? ""), message: \(response.message ?? "")")
+                guard response.success != false else {
+                    throw NetworkError.serverError(message: response.message ?? "Oy gönderilemedi.")
+                }
+                guard realtimePoll?.createdAt == poll.createdAt else { return }
+                hasVotedInActivePoll = true
+                showPollVoteSheet = false
+                showPollResultsSheet = true
+                // Counts only change when the server's RTDB snapshot arrives.
             } catch {
-                print("DEBUG: Failed to submit vote via API: \(error.localizedDescription)")
+                roomActionError = error.localizedDescription
             }
         }
     }
 
     func endPoll() {
-        guard pollState == .active, !isEndingPoll else { return }
+        guard pollState == .active, !isEndingPoll, !isVoting else { return }
         isEndingPoll = true
+        let pollCreatedAt = realtimePoll?.createdAt
         Task {
             defer { isEndingPoll = false }
             do {
                 _ = try await RoomService.shared.endPoll(roomId: roomId)
+                guard realtimePoll?.createdAt == pollCreatedAt else { return }
                 pollState = .ended
                 showCreatePollSheet = false
                 showPollVoteSheet = false
@@ -170,15 +200,10 @@ class ChatViewModel: ObservableObject {
         }
     }
     
-    func getTotalVotes() -> Int {
-        pollVotes.values.reduce(0, +)
-    }
-    
-    func getPercentage(for index: Int) -> Int {
-        let total = getTotalVotes()
-        guard total > 0 else { return 0 }
-        return Int(Double(pollVotes[index, default: 0]) / Double(total) * 100)
-    }
+    func getTotalVotes() -> Int { realtimePoll?.totalVotes ?? 0 }
+
+    func getPercentage(for index: Int) -> Int { realtimePoll?.percentage(at: index) ?? 0 }
+
     // Chat odasına ait bilgiler (başlık ve sahibi), header ile uyumlu tutulur
     let roomTitle: String
     let roomOwnerUsername: String
@@ -241,9 +266,10 @@ class ChatViewModel: ObservableObject {
         if isCurrentUserRoomOwner && !showRoomEndedInfo && !hasScheduledRoomClosure {
             do {
                 if isExplicitEndRequested {
+                    RoomClosureManager.shared.cancelScheduledClosure(for: roomId)
                     _ = try await RoomService.shared.endRoom(id: roomId)
                 } else {
-                    _ = try await RoomService.shared.scheduleRoomClosure(id: roomId)
+                    RoomClosureManager.shared.scheduleRoomClosure(roomId: roomId, hostUsername: roomOwnerUsername)
                 }
                 hasScheduledRoomClosure = true
                 // The closure succeeded. Viewer cleanup must not trap the host
@@ -283,16 +309,31 @@ class ChatViewModel: ObservableObject {
             return
         }
 
-        guard connectionTask == nil, !isJoinedToRoom else { return }
+        guard connectionTask == nil, !isJoinedToRoom || messagesHandle == nil || roomStatusHandle == nil || pollHandle == nil || ownVoteHandle == nil else { return }
         joinRoomError = nil
         connectionTask = Task {
             defer { connectionTask = nil }
             await loadCurrentUserIfNeeded()
             guard !Task.isCancelled else { return }
+            do {
+                try await FirebaseAuthSessionManager.validateChatSession()
+            } catch {
+                joinRoomError = error.localizedDescription
+                return
+            }
+            guard !Task.isCancelled else { return }
             // Keep status updates available even if the join request is rejected for a closed room.
+            if self.isCurrentUserRoomOwner {
+                RoomClosureManager.shared.cancelScheduledClosure(for: self.roomId)
+            }
             if roomStatusHandle == nil { listenForRoomStatus() }
-            guard await joinRoomViewers(), !Task.isCancelled else { return }
+            if !isJoinedToRoom {
+                guard await joinRoomViewers() else { return }
+            }
+            guard !Task.isCancelled else { return }
             if messagesHandle == nil { listenForMessages() }
+            if pollHandle == nil { listenForPoll() }
+            else if ownVoteHandle == nil, let poll = realtimePoll { listenForOwnVote(pollCreatedAt: poll.createdAt) }
         }
     }
 
@@ -359,6 +400,13 @@ class ChatViewModel: ObservableObject {
             dbRef.child("rooms").child(roomId).child("status").removeObserver(withHandle: handle)
         }
 
+        if let pollHandle {
+            dbRef.child("messages").child(roomId).child("poll").removeObserver(withHandle: pollHandle)
+        }
+        stopOwnVoteListener()
+        pollHandle = nil
+        pollExpiryTimer?.invalidate()
+        pollExpiryTimer = nil
         messagesHandle = nil
         roomStatusHandle = nil
         stopClosingCountdown()
@@ -369,7 +417,7 @@ class ChatViewModel: ObservableObject {
 
         let roomMessagesRef = dbRef.child("rooms").child(roomId).child("messages")
         
-        messagesHandle = roomMessagesRef.queryOrdered(byChild: "createdAt").observe(.value) { [weak self] snapshot in
+        messagesHandle = roomMessagesRef.queryOrdered(byChild: "createdAt").observe(.value, with: { [weak self] snapshot in
             guard let self = self else { return }
             
             var newMessages: [Message] = []
@@ -392,14 +440,115 @@ class ChatViewModel: ObservableObject {
             }
             
             self.messages = newMessages
-        }
+        }, withCancel: { [weak self] error in
+            Task { @MainActor [weak self] in
+                self?.messagesHandle = nil
+                self?.joinRoomError = "Sohbet verilerine erişilemedi: " + error.localizedDescription
+            }
+        })
         
+    }
+
+    private func listenForPoll() {
+        guard let dbRef, hasValidRoomId else { return }
+        pollHandle = dbRef.child("messages").child(roomId).child("poll").observe(.value, with: { [weak self] snapshot in
+            guard let self else { return }
+            guard snapshot.exists() else {
+                self.realtimePoll = nil
+                self.activePollQuestion = ""
+                self.activePollOptions = []
+                self.pollState = .none
+                self.hasVotedInActivePoll = false
+                self.showPollVoteSheet = false
+                self.showPollResultsSheet = false
+                self.pollSyncError = nil
+                self.pollExpiryTimer?.invalidate()
+                self.stopOwnVoteListener()
+                return
+            }
+            do {
+                let data = try JSONSerialization.data(withJSONObject: snapshot.value as Any)
+                let poll = try JSONDecoder().decode(RealtimePoll.self, from: data)
+                let isNewPoll = self.realtimePoll?.createdAt != poll.createdAt
+                self.realtimePoll = poll
+                self.activePollQuestion = poll.question
+                self.activePollOptions = poll.options.map(\.text)
+                self.pollState = poll.isOpen() ? .active : .ended
+                self.pollSyncError = nil
+                if isNewPoll {
+                    self.showPollVoteSheet = false
+                    self.showPollResultsSheet = false
+                    self.hasVotedInActivePoll = false
+                }
+                if isNewPoll || self.ownVoteHandle == nil {
+                    self.listenForOwnVote(pollCreatedAt: poll.createdAt)
+                }
+                if self.pollState == .ended && self.showPollVoteSheet {
+                    self.showPollVoteSheet = false
+                    self.showPollResultsSheet = true
+                }
+                self.schedulePollExpiry(poll)
+            } catch {
+                self.pollSyncError = "Anket verileri okunamadı. Lütfen odaya tekrar girin."
+            }
+        }, withCancel: { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.pollHandle = nil
+                self?.pollSyncError = "Anket sonuçlarına erişilemedi. Lütfen odaya tekrar girin."
+            }
+        })
+    }
+
+    private func listenForOwnVote(pollCreatedAt: Double) {
+        stopOwnVoteListener()
+        isOwnPollVoteLoaded = false
+        pollVoteSyncError = nil
+        guard let dbRef, !currentUserId.isEmpty else { return }
+        let reference = dbRef.child("messages").child(roomId).child("poll_votes").child(currentUserId)
+        ownVoteReference = reference
+        ownVoteHandle = reference.observe(.value, with: { [weak self] snapshot in
+            guard let self, self.realtimePoll?.createdAt == pollCreatedAt else { return }
+            self.hasVotedInActivePoll = snapshot.exists() && snapshot.childrenCount > 0
+            self.isOwnPollVoteLoaded = true
+            self.pollVoteSyncError = nil
+        }, withCancel: { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.ownVoteHandle = nil
+                self?.isOwnPollVoteLoaded = false
+                self?.pollVoteSyncError = "Oy bilgisine erişilemedi. Lütfen odaya tekrar girin."
+            }
+        })
+    }
+
+    private func stopOwnVoteListener() {
+        isOwnPollVoteLoaded = false
+        if let ownVoteHandle {
+            ownVoteReference?.removeObserver(withHandle: ownVoteHandle)
+        }
+        ownVoteHandle = nil
+        ownVoteReference = nil
+    }
+
+    private func schedulePollExpiry(_ poll: RealtimePoll) {
+        pollExpiryTimer?.invalidate()
+        pollExpiryTimer = nil
+        guard poll.isOpen(), let expiresAt = poll.expiresAt else { return }
+        pollExpiryTimer = Timer.scheduledTimer(withTimeInterval: max(0.01, expiresAt / 1000 - Date().timeIntervalSince1970), repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.realtimePoll?.createdAt == poll.createdAt else { return }
+                self.pollState = .ended
+                if self.showPollVoteSheet {
+                    self.showPollVoteSheet = false
+                    self.showPollResultsSheet = true
+                }
+            }
+        }
     }
 
     private func listenForRoomStatus() {
         guard let dbRef, hasValidRoomId else { return }
 
-        roomStatusHandle = dbRef.child("rooms").child(roomId).child("status").observe(.value) { [weak self] snapshot in
+        roomStatusHandle = dbRef.child("rooms").child(roomId).child("status").observe(.value, with: { [weak self] snapshot in
             guard let self else { return }
 
             if let status = snapshot.value as? String {
@@ -421,7 +570,12 @@ class ChatViewModel: ObservableObject {
 
                 self.handleRoomStatus(state: state, closeDeadline: closeDeadline, closedBy: closedBy)
             }
-        }
+        }, withCancel: { [weak self] error in
+            Task { @MainActor [weak self] in
+                self?.roomStatusHandle = nil
+                self?.joinRoomError = "Sohbet verilerine erişilemedi: " + error.localizedDescription
+            }
+        })
     }
 
     private func handleRoomStatus(state: String, closeDeadline: TimeInterval?, closedBy: String?) {
@@ -501,7 +655,13 @@ class ChatViewModel: ObservableObject {
 
         Task {
             await loadCurrentUserIfNeeded()
-            persistMessage(text: messageText)
+            do {
+                try await FirebaseAuthSessionManager.validateChatSession()
+                persistMessage(text: messageText)
+            } catch {
+                messageValidationError = error.localizedDescription
+                if currentMessageText.isEmpty { currentMessageText = messageText }
+            }
         }
     }
 
@@ -542,7 +702,13 @@ class ChatViewModel: ObservableObject {
                 
                 // AutoID ile yeni mesaj düğümü oluştur ve veriyi bas
                 let roomMessagesRef = dbRef.child("rooms").child(roomId).child("messages").childByAutoId()
-                roomMessagesRef.setValue(dict)
+                roomMessagesRef.setValue(dict) { [weak self] error, _ in
+                    guard let error else { return }
+                    Task { @MainActor [weak self] in
+                        self?.messageValidationError = "Mesaj gönderilemedi: " + error.localizedDescription
+                        if self?.currentMessageText.isEmpty == true { self?.currentMessageText = text }
+                    }
+                }
             }
         } catch {
             print("Mesaj gönderilirken hata oluştu: \(error)")
@@ -713,9 +879,9 @@ class ChatViewModel: ObservableObject {
                 }
                 let request = RoomInviteRequest(roomId: roomId, targetUserId: targetId)
                 print("DEBUG: Davet isteği gönderiliyor. roomId=\(roomId), username=\(trimmedUsername)")
-                let response = try await RoomService.shared.inviteUser(request: request)
+                _ = try await RoomService.shared.inviteUser(request: request)
                 isInvitingUser = false
-                inviteSuccessMessage = response.message ?? "Davet gönderildi."
+                inviteSuccessMessage = "@\(trimmedUsername) kullanıcısına davet gönderildi."
             } catch {
                 isInvitingUser = false
                 inviteErrorMessage = error.localizedDescription
@@ -745,6 +911,8 @@ class ChatViewModel: ObservableObject {
         return !lhs.isEmpty && !rhs.isEmpty && lhs == rhs
     }
 
+    var shareInviterUsername: String { currentUsername }
+
     func shareRoom() {
         guard hasValidRoomId else {
             inviteErrorMessage = "Oda bilgisi bulunamadı."
@@ -753,6 +921,7 @@ class ChatViewModel: ObservableObject {
 
         Task {
             do {
+                await loadCurrentUserIfNeeded()
                 let response = try await RoomService.shared.fetchRoomShareURL(id: roomId)
                 if let urlString = response.resolvedURL, let url = URL(string: urlString) {
                     shareURL = url
@@ -769,6 +938,7 @@ class ChatViewModel: ObservableObject {
     }
     
     func loadParticipants() {
+        guard !isLoadingParticipants else { return }
         isLoadingParticipants = true
         participantsErrorMessage = nil
         

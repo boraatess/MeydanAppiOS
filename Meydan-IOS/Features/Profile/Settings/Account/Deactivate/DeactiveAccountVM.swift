@@ -9,6 +9,7 @@ import Foundation
 
 
 
+@MainActor
 class DeactiveAccountVM: ObservableObject {
     
     @Published var password = ""

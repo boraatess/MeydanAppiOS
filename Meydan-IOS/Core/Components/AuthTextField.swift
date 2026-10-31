@@ -21,10 +21,10 @@ struct AuthTextField: View {
             HStack {
                 Group {
                     if isSecure && !isPasswordVisible {
-                        SecureField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(.white.opacity(0.4)))
+                        SecureField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(.white))
                             .submitLabel(.done)
                     } else {
-                        TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(.white.opacity(0.4)))
+                        TextField(placeholder, text: $text, prompt: Text(placeholder).foregroundColor(.white))
                             .submitLabel(.done)
                     }
                 }

@@ -2,15 +2,18 @@ struct RoomsResponse: Decodable, Sendable {
     let status: String?
     let results: RoomsResults
     let rooms: [RoomResponse]?
-    private enum CodingKeys: String, CodingKey { case status, results, data, rooms }
+    let pagination: RoomFeedPagination?
+    private enum CodingKeys: String, CodingKey { case status, results, data, rooms, pagination }
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         status = try container.decodeIfPresent(String.self, forKey: .status)
         if container.contains(.data) {
             let data = try container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data)
+            pagination = try data.decodeIfPresent(RoomFeedPagination.self, forKey: .pagination)
             rooms = try data.decode([RoomResponse].self, forKey: .rooms)
             results = RoomsResults(followedCount: nil, interestCount: nil, followedRooms: [], interestRooms: [])
         } else {
+            pagination = nil
             rooms = nil
             results = try container.decode(RoomsResults.self, forKey: .results)
         }
@@ -73,11 +76,11 @@ struct RoomResponse: Decodable, Sendable {
             switch namedStatus.uppercased() {
             case "LIVE":        status = 1
             case "ENDED", "FINISHED", "COMPLETED": status = 2
-            // SCHEDULED, PENDING veya bilinmeyen → planlandı (0)
-            default:            status = 0
+            case "SCHEDULED", "PLANNED", "PENDING": status = 0
+            default:            status = -1
             }
         } else {
-            status = 0
+            status = -1
         }
         date = try? container.decode(String.self, forKey: .date)
         details = try? container.decode([RoomDetailResponse].self, forKey: .details)
@@ -106,7 +109,9 @@ struct HostResponse: Decodable, Sendable {
     let avatar: String?
 
     var profileAvatar: String? {
-        profile?.avatar ?? avatar
+        [avatar, profile?.avatar]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty }
     }
 
     static let placeholder = HostResponse(_id: "", fullName: "", username: "", profile: nil, avatar: nil)

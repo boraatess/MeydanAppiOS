@@ -41,7 +41,7 @@ struct NotificationView: View {
                         }
                         .frame(maxWidth: .infinity)
                         Spacer(minLength: 0)
-                    } else if visible(viewModel.notifications).isEmpty {
+                    } else if visible(viewModel.notifications).isEmpty && !viewModel.hasMorePages {
                         Spacer(minLength: 0)
                         EmptyNotificationView()
                             .frame(maxWidth: .infinity)
@@ -57,7 +57,7 @@ struct NotificationView: View {
                 )
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
-                .padding(.bottom, 16)
+                .padding(.bottom, 32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .background(Color.black.ignoresSafeArea())
@@ -99,6 +99,20 @@ struct NotificationView: View {
                 }
             } message: {
                 Text(viewModel.expiredRoomMessage ?? "")
+            }
+            .alert("Bildirim İşlemi Başarısız", isPresented: Binding(
+                get: { viewModel.errorMessage != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        viewModel.errorMessage = nil
+                    }
+                }
+            )) {
+                Button("Tamam", role: .cancel) {
+                    viewModel.errorMessage = nil
+                }
+            } message: {
+                Text(viewModel.errorMessage ?? "")
             }
             .onAppear {
                 viewModel.fetchNotifications()
@@ -157,10 +171,20 @@ struct NotificationView: View {
                     sectionHeader("Daha eski")
                     notificationSection(visible(viewModel.olderNotifications))
                 }
+                if viewModel.hasMorePages {
+                    if let error = viewModel.loadMoreError {
+                        Text(error).foregroundColor(.red)
+                        Button("Tekrar Dene") { Task { await viewModel.loadNextPage() } }
+                    } else {
+                        ProgressView().tint(.white)
+                            .frame(maxWidth: .infinity)
+                            .task(id: viewModel.currentPage) { await viewModel.loadNextPage() }
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .padding(.bottom, 24)
         }
     }
 
@@ -172,7 +196,7 @@ struct NotificationView: View {
     }
 
     private func notificationSection(_ items: [NotificationItem]) -> some View {
-        VStack(spacing: 8) {
+        LazyVStack(spacing: 8) {
             ForEach(items) { notification in
                 NotificationRow(
                     notification: notification,
@@ -183,7 +207,7 @@ struct NotificationView: View {
                 )
                     .onTapGesture {
                         withAnimation {
-                            viewModel.markAsRead(notification)
+                            handleNotificationAction(notification)
                         }
                     }
             }

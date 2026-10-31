@@ -115,6 +115,8 @@ struct NotificationResponse: Decodable, Sendable {
     let avatar: String?
     let imageUrl: String?
     let profileImageURL: String?
+    let directUsername: String?
+    let directFullName: String?
 
     private enum CodingKeys: String, CodingKey {
         case id
@@ -141,6 +143,13 @@ struct NotificationResponse: Decodable, Sendable {
         case imageUrl
         case profileImage
         case profileImageURL
+        case username
+        case senderUsername
+        case actorUsername
+        case followerUsername
+        case fullName
+        case name
+        case data
     }
 
     init(from decoder: Decoder) throws {
@@ -160,23 +169,53 @@ struct NotificationResponse: Decodable, Sendable {
             ?? (try? container.decode(Bool.self, forKey: .read))
         read = try? container.decode(Bool.self, forKey: .read)
         createdAt = try? container.decode(String.self, forKey: .createdAt)
-        roomId = try? container.decode(String.self, forKey: .roomId)
-        relatedId = try? container.decode(String.self, forKey: .relatedId)
-        room = try? container.decode(NotificationRoomResponse.self, forKey: .room)
-        sender = (try? container.decode(HostResponse.self, forKey: .sender))
+        let dataContainer = try? container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data)
+        roomId = (try? container.decode(String.self, forKey: .roomId))
+            ?? (try? dataContainer?.decode(String.self, forKey: .roomId))
+        relatedId = (try? container.decode(String.self, forKey: .relatedId))
+            ?? (try? dataContainer?.decode(String.self, forKey: .relatedId))
+        room = (try? container.decode(NotificationRoomResponse.self, forKey: .room))
+            ?? (try? dataContainer?.decode(NotificationRoomResponse.self, forKey: .room))
+
+        let rootSender = (try? container.decode(HostResponse.self, forKey: .sender))
             ?? (try? container.decode(HostResponse.self, forKey: .user))
             ?? (try? container.decode(HostResponse.self, forKey: .actor))
             ?? (try? container.decode(HostResponse.self, forKey: .follower))
             ?? (try? container.decode(HostResponse.self, forKey: .fromUser))
             ?? (try? container.decode(HostResponse.self, forKey: .from))
+        let nestedSender = (try? dataContainer?.decode(HostResponse.self, forKey: .sender))
+            ?? (try? dataContainer?.decode(HostResponse.self, forKey: .user))
+            ?? (try? dataContainer?.decode(HostResponse.self, forKey: .actor))
+            ?? (try? dataContainer?.decode(HostResponse.self, forKey: .follower))
+        sender = rootSender ?? nestedSender
         user = try? container.decode(HostResponse.self, forKey: .user)
         actor = try? container.decode(HostResponse.self, forKey: .actor)
         follower = try? container.decode(HostResponse.self, forKey: .follower)
         fromUser = try? container.decode(HostResponse.self, forKey: .fromUser)
-        avatar = try? container.decode(String.self, forKey: .avatar)
+        avatar = (try? container.decode(String.self, forKey: .avatar))
+            ?? (try? dataContainer?.decode(String.self, forKey: .avatar))
         imageUrl = (try? container.decode(String.self, forKey: .imageUrl))
             ?? (try? container.decode(String.self, forKey: .profileImage))
-        profileImageURL = try? container.decode(String.self, forKey: .profileImageURL)
+            ?? (try? dataContainer?.decode(String.self, forKey: .imageUrl))
+            ?? (try? dataContainer?.decode(String.self, forKey: .profileImage))
+        profileImageURL = (try? container.decode(String.self, forKey: .profileImageURL))
+            ?? (try? dataContainer?.decode(String.self, forKey: .profileImageURL))
+
+        let rootUsername = (try? container.decode(String.self, forKey: .username))
+            ?? (try? container.decode(String.self, forKey: .senderUsername))
+            ?? (try? container.decode(String.self, forKey: .actorUsername))
+            ?? (try? container.decode(String.self, forKey: .followerUsername))
+        let nestedUsername = (try? dataContainer?.decode(String.self, forKey: .username))
+            ?? (try? dataContainer?.decode(String.self, forKey: .senderUsername))
+            ?? (try? dataContainer?.decode(String.self, forKey: .actorUsername))
+            ?? (try? dataContainer?.decode(String.self, forKey: .followerUsername))
+
+        directUsername = rootUsername ?? nestedUsername
+
+        directFullName = (try? container.decode(String.self, forKey: .fullName))
+            ?? (try? container.decode(String.self, forKey: .name))
+            ?? (try? dataContainer?.decode(String.self, forKey: .fullName))
+            ?? (try? dataContainer?.decode(String.self, forKey: .name))
     }
 }
 
@@ -213,27 +252,22 @@ enum NotificationMapper {
 
     static func map(_ response: NotificationResponse) -> NotificationItem {
         let actor = response.sender
-        let username = actor?.username ?? ""
-        let fullName = actor?.fullName ?? ""
+        var username = actor?.username.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if username.isEmpty, let direct = response.directUsername?.trimmingCharacters(in: .whitespacesAndNewlines), !direct.isEmpty {
+            username = direct
+        }
+
+        var fullName = actor?.fullName.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if fullName.isEmpty, let direct = response.directFullName?.trimmingCharacters(in: .whitespacesAndNewlines), !direct.isEmpty {
+            fullName = direct
+        }
+
         let avatar = actor?.profileAvatar
             ?? response.avatar
             ?? response.imageUrl
             ?? response.profileImageURL
             ?? ""
 
-        let resolvedTitle: String
-        if let title = response.title, !title.isEmpty {
-            resolvedTitle = title
-        } else if !username.isEmpty {
-            resolvedTitle = "@\(username),"
-        } else if !fullName.isEmpty {
-            resolvedTitle = fullName
-        } else {
-            resolvedTitle = "Meydan"
-        }
-
-        let resolvedMessage = response.message ?? response.body ?? response.content ?? ""
-        let createdDate = parseDate(response.createdAt)
         let searchableTypeText = [
             response.type,
             response.title,
@@ -244,11 +278,74 @@ enum NotificationMapper {
             .compactMap { $0 }
             .joined(separator: " ")
             .uppercased()
+
         let exactType = response.type?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .uppercased() ?? ""
+
         let roomStatus = response.room?.status
         let action = resolveAction(exactType: exactType, roomStatus: roomStatus)
+
+        let isFollowNotification = exactType.contains("FOLLOW")
+            || exactType.contains("TAKIP")
+            || searchableTypeText.contains("TAKİP")
+            || searchableTypeText.contains("TAKIP")
+            || action.kind == .openProfile
+
+        // Metin içinde @kullaniciadi geçiyorsa yakalayalım
+        if username.isEmpty {
+            let combined = "\(response.title ?? "") \(response.message ?? "") \(response.body ?? "")"
+            if let match = combined.range(of: #"@([A-Za-z0-9_.]+)"#, options: .regularExpression) {
+                let candidate = String(combined[match]).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+                if !candidate.isEmpty {
+                    username = candidate
+                }
+            }
+        }
+
+        let cleanUsername = username.trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        let formattedUsername = cleanUsername.isEmpty ? "" : "@\(cleanUsername)"
+        let cleanFullName = fullName
+
+        let resolvedTitle: String
+        let resolvedMessage: String
+
+        if isFollowNotification {
+            // Yeni takipçi bildiriminde kullanıcı adını da gösterelim
+            if !cleanFullName.isEmpty && !cleanUsername.isEmpty && cleanFullName.caseInsensitiveCompare(cleanUsername) != .orderedSame {
+                resolvedTitle = "\(cleanFullName) (\(formattedUsername))"
+            } else if !cleanUsername.isEmpty {
+                resolvedTitle = formattedUsername
+            } else if !cleanFullName.isEmpty {
+                resolvedTitle = cleanFullName
+            } else if let title = response.title, !title.isEmpty {
+                resolvedTitle = title
+            } else {
+                resolvedTitle = "Yeni Takipçi"
+            }
+
+            let rawMsg = response.message ?? response.body ?? response.content ?? ""
+            if rawMsg.isEmpty || rawMsg.localizedCaseInsensitiveContains("yeni takipçi") {
+                resolvedMessage = "seni takip etmeye başladı."
+            } else if rawMsg.localizedCaseInsensitiveContains("takip") {
+                resolvedMessage = "seni takip etmeye başladı."
+            } else {
+                resolvedMessage = rawMsg
+            }
+        } else {
+            if let title = response.title, !title.isEmpty {
+                resolvedTitle = title
+            } else if !cleanUsername.isEmpty {
+                resolvedTitle = formattedUsername
+            } else if !cleanFullName.isEmpty {
+                resolvedTitle = cleanFullName
+            } else {
+                resolvedTitle = "Meydan"
+            }
+            resolvedMessage = response.message ?? response.body ?? response.content ?? ""
+        }
+
+        let createdDate = parseDate(response.createdAt)
         let directRoomId = response.roomId ?? response.room?.id
         let resolvedRoomId: String?
         switch action.kind {
@@ -265,13 +362,13 @@ enum NotificationMapper {
             message: resolvedMessage,
             time: createdDate.map { displayFormatter.string(from: $0) } ?? "",
             isRead: response.isRead ?? response.read ?? false,
-            buttonTitle: action.buttonTitle,
-            buttonStyle: action.buttonStyle,
-            actionKind: action.kind,
+            buttonTitle: isFollowNotification ? "Gözat" : action.buttonTitle,
+            buttonStyle: isFollowNotification ? .active : action.buttonStyle,
+            actionKind: isFollowNotification ? .openProfile : action.kind,
             roomId: resolvedRoomId,
             actorUserId: actor?._id,
-            actorName: fullName.isEmpty ? username : fullName,
-            actorUsername: username,
+            actorName: cleanFullName.isEmpty ? cleanUsername : cleanFullName,
+            actorUsername: cleanUsername.isEmpty ? nil : cleanUsername,
             type: response.type,
             createdAt: createdDate
         )
@@ -281,6 +378,40 @@ enum NotificationMapper {
         guard let date else { return false }
         guard let threshold = Calendar.current.date(byAdding: .day, value: -days, to: Date()) else { return false }
         return date >= threshold
+    }
+
+    static func deduplicate(_ items: [NotificationItem]) -> [NotificationItem] {
+        var seenIds = Set<String>()
+        var seenFingerprints = Set<String>()
+        var result: [NotificationItem] = []
+
+        for item in items {
+            let trimmedId = item.id.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedId.isEmpty {
+                if seenIds.contains(trimmedId) {
+                    continue
+                }
+                seenIds.insert(trimmedId)
+            }
+
+            let timeKey: String
+            if let date = item.createdAt {
+                let bucket = Int(date.timeIntervalSince1970 / 120)
+                timeKey = "\(bucket)"
+            } else {
+                timeKey = item.time.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+
+            let fingerprint = "\(item.type ?? "")_\(item.actorUserId ?? item.actorUsername ?? "")_\(item.roomId ?? "")_\(item.title)_\(item.message)_\(timeKey)"
+            if seenFingerprints.contains(fingerprint) {
+                continue
+            }
+            seenFingerprints.insert(fingerprint)
+
+            result.append(item)
+        }
+
+        return result
     }
 
     private static func parseDate(_ value: String?) -> Date? {
