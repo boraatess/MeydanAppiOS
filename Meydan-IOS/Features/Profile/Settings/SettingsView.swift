@@ -5,6 +5,10 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authManager: AuthenticationManager
     let user: UserProfile
+
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-"
+    }
     
     var body: some View {
         ZStack {
@@ -78,13 +82,7 @@ struct SettingsView: View {
                     }
                     
                     VStack(spacing: 8) {
-                        Text("Meydan Teknoloji ve Yazılım A.Ş. Levent Plaza, Kat: 4, No: 12 Beşiktaş / İstanbul")
-                            .font(.manrope(.medium, size: 12))
-                            .foregroundColor(.white.opacity(0.6))
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 40)
-                        
-                        Text("Sürüm: 02.001")
+                        Text("Sürüm: \(appVersion)")
                             .font(.manrope(.medium, size: 12))
                             .foregroundColor(.white.opacity(0.4))
                     }

@@ -78,21 +78,20 @@ struct PollVoteView: View {
                             .cornerRadius(16)
                     }
                     .padding(.top, 8)
-                } else {
-                    Button(action: {
-                        viewModel.vote(optionIndices: selectedOptions)
-                    }) {
-                        Text(viewModel.isVoting ? "Gönderiliyor…" : "Gönder")
-                            .font(.manrope(.bold, size: 18))
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 50)
-                            .background(!selectedOptions.isEmpty ? Color.branding : Color.gray)
-                            .cornerRadius(16)
-                    }
-                    .disabled(selectedOptions.isEmpty || viewModel.isVoting || viewModel.pollSyncError != nil || viewModel.hasVotedInActivePoll || !viewModel.isOwnPollVoteLoaded || viewModel.pollVoteSyncError != nil)
-                    .padding(.top, 8)
                 }
+                Button(action: {
+                    viewModel.vote(optionIndices: selectedOptions)
+                }) {
+                    Text(viewModel.isVoting ? "Gönderiliyor…" : "Gönder")
+                        .font(.manrope(.bold, size: 18))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(!selectedOptions.isEmpty ? Color.branding : Color.gray)
+                        .cornerRadius(16)
+                }
+                .disabled(selectedOptions.isEmpty || viewModel.isVoting || viewModel.pollSyncError != nil || viewModel.hasVotedInActivePoll || !viewModel.isOwnPollVoteLoaded || viewModel.pollVoteSyncError != nil)
+                .padding(.top, 8)
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 14)

@@ -23,13 +23,21 @@ struct NotificationItem: Identifiable, Equatable {
     var isRead: Bool
     var buttonTitle: String? = nil
     var buttonStyle: NotificationButtonStyle = .none
-    let actionKind: NotificationActionKind
+    var actionKind: NotificationActionKind
     let roomId: String?
     let actorUserId: String?
     let actorName: String?
     let actorUsername: String?
     let type: String?
     let createdAt: Date?
+
+    mutating func updateRoomStatus(_ status: Int?) {
+        guard actionKind == .openRoom || actionKind == .expiredRoom || actionKind == .browseRoom else { return }
+        let isLive = status == 1
+        buttonTitle = isLive ? "Sohbete Katıl" : "Sohbet Sona Erdi"
+        buttonStyle = isLive ? .active : .disabled
+        actionKind = isLive ? .openRoom : .expiredRoom
+    }
 }
 
 // MARK: - API Models
@@ -236,7 +244,18 @@ struct NotificationRoomResponse: Decodable, Sendable {
         id = (try? container.decode(String.self, forKey: .id))
             ?? (try? container.decode(String.self, forKey: ._id))
         title = try? container.decode(String.self, forKey: .title)
-        status = try? container.decode(Int.self, forKey: .status)
+        if let numericStatus = try? container.decode(Int.self, forKey: .status) {
+            status = numericStatus
+        } else if let namedStatus = try? container.decode(String.self, forKey: .status) {
+            switch namedStatus.uppercased() {
+            case "LIVE": status = 1
+            case "ENDED", "FINISHED", "COMPLETED": status = 2
+            case "SCHEDULED", "PLANNED", "PENDING": status = 0
+            default: status = nil
+            }
+        } else {
+            status = nil
+        }
     }
 }
 
@@ -262,11 +281,9 @@ enum NotificationMapper {
             fullName = direct
         }
 
-        let avatar = actor?.profileAvatar
-            ?? response.avatar
-            ?? response.imageUrl
-            ?? response.profileImageURL
-            ?? ""
+        let avatar = [actor?.profileAvatar, response.avatar, response.imageUrl, response.profileImageURL]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? ""
 
         let searchableTypeText = [
             response.type,
@@ -450,7 +467,7 @@ enum NotificationMapper {
         case "FOLLOW":
             return ("Gözat", .active, .openProfile)
         case "LIVE", "INVITE":
-            if roomStatus == 2 {
+            if roomStatus != 1 {
                 return ("Sohbet Sona Erdi", .disabled, .expiredRoom)
             }
             return ("Sohbete Katıl", .active, .openRoom)

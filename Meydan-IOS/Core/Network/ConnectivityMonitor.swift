@@ -79,8 +79,12 @@ final class ConnectivityMonitor: ObservableObject {
             receivedResponse = false
         }
         guard !Task.isCancelled, self.generation == generation, isActive else { return }
+        let previousStatus = status
         state.recordProbe(didReceiveResponse: receivedResponse)
         status = state.status
+        if status == .connected, previousStatus != .connected {
+            NotificationCenter.default.post(name: .retryFailedImages, object: nil)
+        }
     }
 
     deinit {

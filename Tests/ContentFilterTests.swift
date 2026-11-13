@@ -14,9 +14,9 @@ struct ContentFilterTests {
         }
 
         let blocked = [
-            "Bu salak!", "a.mk", "g*t", "18+", ":poop:", "31", "30+1",
-            "al\n\t ağzına", "a\u{200B}mk", "ａｍｋ", "ŞEREFSİZ",
-            "takip", "destek", "durum", "müslüman", "akp", "user_amk"
+            "Bu ahmak!", "a.mk", "g*t", "18+", ":poop:", "31", "30+1",
+            "şerefsizin\n\t evladı", "a\u{200B}mk", "ａｍｋ", "ŞEREFSİZ",
+            "akp", "user_amk", "amciklere", "şerefsizsiz"
         ]
         for text in blocked {
             precondition(ContentFilter.warning(for: text) != nil, "Expected rejection: \(text)")
@@ -24,7 +24,9 @@ struct ContentFilterTests {
 
         let allowed = [
             "", "  \n", "Merhaba herkese!", "normal", "tamam", "kitap", "toplantı",
-            "destekli", "131", "310", "şık", "ışık", "aXmk", "gXt", "Merhaba 👋"
+            "destekli", "131", "310", "şık", "ışık", "aXmk", "gXt", "Merhaba 👋",
+            "takip", "destek", "durum", "müslüman", "salak", "allah", "ana", "mal", "top",
+            "Bana destek olur musun?", "Sayfayı takip et", "Bugünkü durum nasıl?"
         ]
         for text in allowed {
             precondition(ContentFilter.warning(for: text) == nil, "Unexpected rejection: \(text)")

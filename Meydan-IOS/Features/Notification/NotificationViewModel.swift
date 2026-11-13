@@ -47,6 +47,7 @@ final class NotificationViewModel: ObservableObject {
     private let notificationService: NotificationServiceProtocol
     private let roomService: RoomServiceProtocol
     private var markingReadNotificationIds = Set<String>()
+    private var isRefreshingRoomStatuses = false
 
     init(
         notificationService: NotificationServiceProtocol = NotificationService.shared,
@@ -141,7 +142,8 @@ final class NotificationViewModel: ObservableObject {
         do {
             print("DEBUG: Notification chatDestination başlıyor. notificationId=\(notification.id), roomId=\(roomId), type=\(notification.type ?? "nil")")
             let room = try await roomService.fetchRoom(id: roomId)
-            guard room.status != 2 else {
+            updateRoomStatus(roomId: roomId, status: room.status)
+            guard room.status == 1 else {
                 expiredRoomMessage = "Bu sohbet odasının süresi dolmuş veya oda sona ermiş."
                 return nil
             }
@@ -164,7 +166,8 @@ final class NotificationViewModel: ObservableObject {
                 roomId: resolvedRoomId,
                 roomTitle: room.title,
                 roomOwnerUsername: formattedUsername(from: room.host),
-                roomOwnerUserId: room.host._id
+                roomOwnerUserId: room.host._id,
+                roomOwnerAvatarURL: room.host.profileAvatar
             )
         } catch {
             errorMessage = error.localizedDescription
@@ -224,6 +227,7 @@ final class NotificationViewModel: ObservableObject {
             pageLimit = response.limit ?? 20
             unreadCount = response.unreadCount
             NotificationBadgeManager.shared.setHasUnread(unreadCount.map { $0 > 0 } ?? notifications.contains { !$0.isRead })
+            await refreshRoomStatuses()
             isLoading = false
         } catch {
             isLoading = false
@@ -247,8 +251,38 @@ final class NotificationViewModel: ObservableObject {
             pageLimit = response.limit ?? pageLimit
             unreadCount = response.unreadCount ?? unreadCount
             NotificationBadgeManager.shared.setHasUnread(unreadCount.map { $0 > 0 } ?? notifications.contains { !$0.isRead })
+            await refreshRoomStatuses()
         } catch {
             loadMoreError = error.localizedDescription
+        }
+    }
+
+    func refreshRoomStatuses() async {
+        guard !isRefreshingRoomStatuses else { return }
+        isRefreshingRoomStatuses = true
+        defer { isRefreshingRoomStatuses = false }
+
+        let roomIds = Set(notifications.compactMap { notification -> String? in
+            guard notification.actionKind == .openRoom || notification.actionKind == .expiredRoom || notification.actionKind == .browseRoom,
+                  let roomId = notification.roomId?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !roomId.isEmpty else { return nil }
+            return roomId
+        })
+        for roomId in roomIds {
+            guard !Task.isCancelled else { return }
+            do {
+                let room = try await roomService.fetchRoom(id: roomId)
+                updateRoomStatus(roomId: roomId, status: room.status)
+            } catch {
+                // Ağ hatası odanın sona erdiği anlamına gelmez; son bilinen durumu koru.
+                continue
+            }
+        }
+    }
+
+    private func updateRoomStatus(roomId: String, status: Int?) {
+        for index in notifications.indices where notifications[index].roomId?.trimmingCharacters(in: .whitespacesAndNewlines) == roomId {
+            notifications[index].updateRoomStatus(status)
         }
     }
 

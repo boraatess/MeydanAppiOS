@@ -1,5 +1,7 @@
 import SwiftUI
 import PhotosUI
+import AVFoundation
+import UIKit
 
 struct PersonalInfoView: View {
     @Environment(\.dismiss) private var dismiss
@@ -7,6 +9,10 @@ struct PersonalInfoView: View {
     
     @State private var showImageOptions = false
     @State private var showGallery = false
+    @State private var showCamera = false
+    @State private var capturedImage: UIImage?
+    @State private var cameraErrorMessage: String?
+    @State private var canOpenCameraSettings = false
     @State private var isEditing = false
     @State private var selectedPhotoItem: PhotosPickerItem?
     
@@ -106,7 +112,13 @@ struct PersonalInfoView: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                             }
-                            InfoEditField(label: "Biyografi", value: $viewModel.bio, isEditing: isEditing, isMultiline: true, characterLimit: PersonalInfoViewModel.bioCharacterLimit)
+                            InfoEditField(
+                                label: "Biyografi",
+                                value: $viewModel.bio,
+                                isEditing: isEditing,
+                                isMultiline: true,
+                                characterLimit: PersonalInfoViewModel.bioCharacterLimit
+                            )
                             BirthDateField(
                                 label: "Doğum Tarihi",
                                 value: $viewModel.birthDate,
@@ -128,6 +140,7 @@ struct PersonalInfoView: View {
                     }
                     .padding(.bottom, 30)
                 }
+                .scrollDismissesKeyboard(.interactively)
             }
             if showImageOptions {
                 Color.black.opacity(0.15)
@@ -148,6 +161,7 @@ struct PersonalInfoView: View {
                         },
                         onSelectCamera: {
                             withAnimation(.easeInOut(duration: 0.2)) { showImageOptions = false }
+                            Task { await openCamera() }
                         },
                         onSelectRemove: {
                             withAnimation(.easeInOut(duration: 0.2)) { showImageOptions = false }
@@ -164,7 +178,43 @@ struct PersonalInfoView: View {
             }
         }
         .navigationBarHidden(true)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Bitti") {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil,
+                        from: nil,
+                        for: nil
+                    )
+                }
+                .foregroundColor(.brandingLight)
+            }
+        }
         .photosPicker(isPresented: $showGallery, selection: $selectedPhotoItem, matching: .images)
+        .fullScreenCover(isPresented: $showCamera, onDismiss: {
+            guard let image = capturedImage else { return }
+            capturedImage = nil
+            Task { await viewModel.uploadSelectedImage(image) }
+        }) {
+            UnifiedImagePicker(image: $capturedImage, sourceType: .camera)
+                .ignoresSafeArea()
+        }
+        .alert("Kamera", isPresented: Binding(
+            get: { cameraErrorMessage != nil },
+            set: { if !$0 { cameraErrorMessage = nil } }
+        )) {
+            if canOpenCameraSettings {
+                Button("Ayarlar'a Git") {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Tamam", role: .cancel) {}
+        } message: {
+            Text(cameraErrorMessage ?? "")
+        }
         .onChange(of: selectedPhotoItem) { newItem in
             guard let newItem else { return }
             Task {
@@ -183,7 +233,7 @@ struct PersonalInfoView: View {
                 .clipShape(Circle())
                 .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
         } else if let url = URL(string: viewModel.profileImageURL), !viewModel.profileImageURL.isEmpty {
-            AsyncImage(url: url) { phase in
+            ReliableAsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
                     image
@@ -222,6 +272,41 @@ struct PersonalInfoView: View {
             print("Secilen fotograf okunurken hata: \(error.localizedDescription)")
         }
     }
+
+    @MainActor
+    private func openCamera() async {
+        canOpenCameraSettings = false
+        guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+            cameraErrorMessage = "Bu cihazda kamera kullanılamıyor. Kütüphaneden bir fotoğraf seçebilirsiniz."
+            return
+        }
+
+        let authorized: Bool
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized:
+            authorized = true
+        case .notDetermined:
+            authorized = await AVCaptureDevice.requestAccess(for: .video)
+        case .denied:
+            canOpenCameraSettings = true
+            authorized = false
+        case .restricted:
+            cameraErrorMessage = "Bu cihazda kamera erişimi kısıtlanmış."
+            return
+        @unknown default:
+            cameraErrorMessage = "Kamera erişimi sağlanamadı."
+            return
+        }
+
+        guard authorized else {
+            canOpenCameraSettings = true
+            cameraErrorMessage = "Fotoğraf çekmek için Ayarlar'dan kamera erişimine izin verin."
+            return
+        }
+
+        capturedImage = nil
+        showCamera = true
+    }
     
     private struct InfoEditField: View {
         let label: String
@@ -229,6 +314,7 @@ struct PersonalInfoView: View {
         let isEditing: Bool
         var isMultiline: Bool = false
         var characterLimit: Int?
+        @FocusState private var isBioFocused: Bool
 
         private var limitedValue: Binding<String> {
             Binding(
@@ -251,6 +337,7 @@ struct PersonalInfoView: View {
                             TextEditor(text: limitedValue)
                                 .font(.manrope(.medium, size: 16))
                                 .foregroundColor(.white)
+                                .focused($isBioFocused)
                                 .frame(height: 120)
                                 .padding(12)
                                 .scrollContentBackground(.hidden)
@@ -374,6 +461,12 @@ private struct PhotoOptionsPopUp: View {
     var body: some View {
         VStack(spacing: 0) {
             OptionItem(title: "Kütüphaneden Seç", action: onSelectGallery)
+            Text("iOS yalnızca seçtiğiniz fotoğrafa erişir; Fotoğraflar için ayrı bir izin gerekmez.")
+                .font(.manrope(.regular, size: 12))
+                .foregroundColor(.white.opacity(0.55))
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
             Divider().background(Color.white.opacity(0.1)).padding(.horizontal, 16)
             OptionItem(title: "Fotoğraf Çek", action: onSelectCamera)
             Divider().background(Color.white.opacity(0.1)).padding(.horizontal, 16)

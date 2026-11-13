@@ -15,8 +15,9 @@ class DeleteAccountViewModel: ObservableObject {
         self.authService = authService
     }
     
-    func deleteAccount() async -> Bool {
-        guard !password.isEmpty else {
+    func deleteAccount(isSocialLogin: Bool = false) async -> Bool {
+        guard !isLoading else { return false }
+        guard isSocialLogin || !password.isEmpty else {
             errorMessage = "Lütfen şifrenizi giriniz."
             return false
         }
@@ -25,21 +26,20 @@ class DeleteAccountViewModel: ObservableObject {
         errorMessage = nil
         
         do {
-            // 1. Şifreyi doğrula
-            let checkRequest = CheckPasswordRequest(password: password)
-            let checkResponse = try await authService.checkPassword(request: checkRequest)
-            
-            if checkResponse.isValid, let ticket = checkResponse.ticket, !ticket.isEmpty {
-                // 2. Hesabı sil
-                _ = try await authService.deleteAccount(ticket: ticket)
-                isLoading = false
-                step = 3 // Başarı adımı
-                return true
-            } else {
-                isLoading = false
-                errorMessage = "Şifre hatalı. Lütfen tekrar deneyiniz."
-                return false
+            var ticket: String?
+            if !isSocialLogin {
+                let checkResponse = try await authService.checkPassword(request: CheckPasswordRequest(password: password))
+                guard checkResponse.isValid, let verifiedTicket = checkResponse.ticket, !verifiedTicket.isEmpty else {
+                    isLoading = false
+                    errorMessage = "Şifre hatalı. Lütfen tekrar deneyiniz."
+                    return false
+                }
+                ticket = verifiedTicket
             }
+            _ = try await authService.deleteAccount(ticket: ticket)
+            isLoading = false
+            step = 3
+            return true
         } catch {
             isLoading = false
             errorMessage = error.localizedDescription

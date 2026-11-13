@@ -21,7 +21,7 @@ struct MainTabView: View {
         profilePath.isEmpty && homePath.isEmpty && discoverPath.isEmpty && selectedTab != .plus
     }
 
-    private let tabBarReservedHeight: CGFloat = 100
+    private let tabBarReservedHeight: CGFloat = 76
     
 
     var body: some View {
@@ -62,7 +62,7 @@ struct MainTabView: View {
                     hasUnreadNotifications: notificationBadge.hasUnreadNotifications
                 )
                     .padding(.horizontal, 20)
-                    .padding(.bottom, -4)
+                    .padding(.bottom, 8)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -112,129 +112,101 @@ private struct CustomTabBar: View {
     @Binding var previousTab: Tab
     @Binding var homePath: NavigationPath
     let hasUnreadNotifications: Bool
-    @State private var xAxis: CGFloat = 0
-    @State private var tabPositions: [Tab: CGFloat] = [:]
-
-    private var bottomSafeArea: CGFloat {
-        let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene
-        return windowScene?.windows.first?.safeAreaInsets.bottom ?? 0
-    }
-
     private var validTabs: [Tab] {
         Tab.allCases.filter { $0 != .testChatRoom }
     }
-    
+
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Katman 1: Arka Plan
-            Color.black
-                .clipShape(TabBarShape(xAxis: xAxis))
-            
-            // Katman 2: İkonlar
-            HStack(spacing: 58) {
-                ForEach(validTabs, id: \.self) { tab in
-                    Button {
-                        if selectedTab == tab {
-                            if tab == .home {
-                                homePath = NavigationPath()
-                            }
-                        }
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                            if tab != .plus {
-                                previousTab = tab
-                            }
-                            selectedTab = tab
-                        }
-                    } label: {
-                        tabIcon(tab, isSelected: selectedTab == tab)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 55)
-                            .contentShape(Rectangle())
-                            .overlay(
-                                // Butonun orta noktasını yakalamak için
-                                GeometryReader { proxy in
-                                    let midX = proxy.frame(in: .named("TabBar")).midX
-                                    Color.clear
-                                        .allowsHitTesting(false)
-                                        .onAppear {
-                                            tabPositions[tab] = midX
-                                            if selectedTab == tab {
-                                                xAxis = midX
-                                            }
-                                        }
-                                        .onChange(of: selectedTab) { newValue in
-                                            if tab == newValue {
-                                                xAxis = midX
-                                            }
-                                        }
-                                }
-                            )
+        HStack(spacing: 0) {
+            ForEach(validTabs, id: \.self) { tab in
+                Button {
+                    if selectedTab == tab, tab == .home {
+                        homePath = NavigationPath()
                     }
-                    .buttonStyle(.plain)
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        if tab != .plus {
+                            previousTab = tab
+                        }
+                        selectedTab = tab
+                    }
+                } label: {
+                    ZStack(alignment: .bottom) {
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(selectedTab == tab ? Color(hex: "333333") : .clear)
+
+                        tabIcon(tab)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                        if selectedTab == tab {
+                            Capsule()
+                                .fill(Color.branding)
+                                .frame(width: 24, height: 3)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tabLabel(tab))
+                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
             }
-            .padding(.top, 8)
-            .padding(.horizontal, 24) // Tabları merkeze doğru biraz daha yaklaştırır
-            
-            // Katman 3: Animasyonlu Baloncuk ve Seçili İkon
-            Circle()
-                .fill(Color.white)
-                .frame(width: 50, height: 50)
-                .overlay(
-                    tabIcon(selectedTab, isSelected: true, selectedBubble: true)
-                )
-                .position(x: xAxis, y: 35)
-                .offset(y: -35)
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: selectedTab)
-                .allowsHitTesting(false) // Seçili alanın (baloncuğun) tıklamaları yutmasını engeller
-            
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .frame(height: 60 + bottomSafeArea)
-        .coordinateSpace(name: "TabBar")
-        .padding(.bottom, -bottomSafeArea)
-        .ignoresSafeArea(edges: .bottom)
+        .background(Color(hex: "1B1B1B"), in: RoundedRectangle(cornerRadius: 20))
     }
-    
-    private func tabIconName(_ tab: Tab) -> String {
+
+    private func tabLabel(_ tab: Tab) -> String {
         switch tab {
-        case .home: return "Home"
-        case .discover: return "mdi_movie-search-outline"
-        case .plus: return "Plus"
-        case .notification: return "Notification"
-        case .profile: return "Profile"
-        case .testChatRoom: return "Chat"
+        case .home: return "Ana Sayfa"
+        case .discover: return "Keşfet"
+        case .plus: return "Yayın Oluştur"
+        case .notification: return "Bildirimler"
+        case .profile: return "Profil"
+        case .testChatRoom: return "Sohbet"
         }
     }
 
-    @ViewBuilder
-    private func tabIcon(_ tab: Tab, isSelected: Bool, selectedBubble: Bool = false) -> some View {
-        Image(tabIconName(tab))
-            .resizable()
-            .renderingMode(.template)
-            .scaledToFit()
-            .frame(width: 24, height: 24)
-            .foregroundColor(selectedBubble ? .black : (isSelected ? .clear : .white.opacity(0.5)))
-            .overlay(alignment: .topTrailing) {
-                if tab == .notification && hasUnreadNotifications {
-                    Circle()
-                        .fill(Color.red)
-                        .frame(width: 8, height: 8)
-                        .offset(x: 4, y: -4)
-                }
+    private func tabIcon(_ tab: Tab) -> some View {
+        Group {
+            switch tab {
+            case .discover:
+                Image("mdi_movie-search-outline")
+                    .resizable()
+                    .renderingMode(.template)
+                    .scaledToFit()
+            default:
+                Image(systemName: tabSymbol(tab))
+                    .resizable()
+                    .scaledToFit()
             }
+        }
+        .frame(width: 20, height: 20)
+        .foregroundColor(.white)
+        .overlay(alignment: .topTrailing) {
+            if tab == .notification && hasUnreadNotifications {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 6, height: 6)
+                    .overlay(Circle().stroke(Color(hex: "1B1B1B"), lineWidth: 1.5))
+                    .offset(x: 2, y: -1)
+            }
+        }
+    }
+
+    private func tabSymbol(_ tab: Tab) -> String {
+        switch tab {
+        case .home: return "house.fill"
+        case .discover: return "film"
+        case .plus: return "plus.circle.fill"
+        case .notification: return "bell.fill"
+        case .profile: return "person.fill"
+        case .testChatRoom: return "bubble.fill"
+        }
     }
 }
-
-/*
- 
- .frame(maxWidth: .infinity) // Siyah arkaplanın ekranın sol ve sağ kenarlarına %100 yapışmasını sağlar
- .frame(height: 55 + bottomSafeArea) // Extend for safe area
- .coordinateSpace(name: "TabBar")
- .padding(.bottom, -bottomSafeArea) // Counter the height increase
- 
- 
- */
 
 
 #Preview {

@@ -98,7 +98,7 @@ struct HomeView: View {
                                 ForEach(Array(visibleRooms.enumerated()), id: \.element.id) { index, room in
                                     if index == 0 {
                                         AdMobNativeAdCardView(adUnitID: AdMobConfig.homeNativeAdUnitID)
-                                            .padding(.horizontal, 20)
+                                            .padding(.horizontal, 16)
                                     }
 
                                     RoomCardView(room: room, onProfileTap: {
@@ -120,11 +120,11 @@ struct HomeView: View {
                                         print("DEBUG: Home RoomCard notification closure çalıştı. roomId=\(room.roomId), title=\(room.title)")
                                         viewModel.toggleRoomNotification(roomId: room.roomId)
                                     })
-                                    .padding(.horizontal, 20)
+                                    .padding(.horizontal, 16)
 
                                     if (index + 1).isMultiple(of: 5) {
                                         AdMobNativeAdCardView(adUnitID: AdMobConfig.homeNativeAdUnitID)
-                                            .padding(.horizontal, 20)
+                                            .padding(.horizontal, 16)
                                     }
                                 }
                             }
@@ -147,7 +147,6 @@ struct HomeView: View {
                 }
             }
             .padding(.bottom, 8)
-            .padding(.horizontal, 12)
             .background(Color.background.ignoresSafeArea(edges: .bottom))
             .onChange(of: searchText) { newValue in
                 guard isSearchActive else { return }
@@ -184,11 +183,20 @@ struct HomeView: View {
                 set: { isPresented in
                     if !isPresented {
                         viewModel.roomNotificationError = nil
+                        viewModel.shouldOpenNotificationSettings = false
                     }
                 }
             )) {
+                if viewModel.shouldOpenNotificationSettings {
+                    Button("Ayarları Aç") {
+                        viewModel.roomNotificationError = nil
+                        viewModel.shouldOpenNotificationSettings = false
+                        Task { await PushNotificationManager.shared.openAppNotificationSettings() }
+                    }
+                }
                 Button("Tamam", role: .cancel) {
                     viewModel.roomNotificationError = nil
+                    viewModel.shouldOpenNotificationSettings = false
                 }
             } message: {
                 Text(viewModel.roomNotificationError ?? "")
@@ -203,7 +211,8 @@ struct HomeView: View {
                     roomId: destination.roomId,
                     roomTitle: destination.roomTitle,
                     roomOwnerUsername: destination.roomOwnerUsername,
-                    roomOwnerUserId: destination.roomOwnerUserId
+                    roomOwnerUserId: destination.roomOwnerUserId,
+                    roomOwnerAvatarURL: destination.roomOwnerAvatarURL
                 )
             }
             .navigationDestination(for: ProfileNavigation.self) { destination in
@@ -218,7 +227,6 @@ struct HomeView: View {
                     EmptyView()
                 }
             }
-            .padding(.horizontal, 12)
             .overlay {
                 if showOptions {
                     ZStack {

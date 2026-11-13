@@ -4,6 +4,7 @@ import SwiftUI
 
 @MainActor
 class CreateRoomViewModel: ObservableObject {
+    static let titleCharacterLimit = 50
     
     @Published var hobbies: [Hobby] = []
     @Published var isLoadingHobbies = false
@@ -74,6 +75,11 @@ class CreateRoomViewModel: ObservableObject {
             return false
         }
 
+        guard trimmedTitle.count <= Self.titleCharacterLimit else {
+            errorMessage = "Yayın başlığı çok uzun, lütfen daha kısa yazınız."
+            return false
+        }
+
         if let warning = ContentFilter.warning(for: trimmedTitle) {
             errorMessage = warning
             return false
@@ -128,6 +134,11 @@ class CreateRoomViewModel: ObservableObject {
 
         guard !trimmedTitle.isEmpty else {
             errorMessage = "Yayın başlığı boş olamaz."
+            return false
+        }
+
+        guard trimmedTitle.count <= Self.titleCharacterLimit else {
+            errorMessage = "Yayın başlığı çok uzun, lütfen daha kısa yazınız."
             return false
         }
 

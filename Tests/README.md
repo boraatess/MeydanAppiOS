@@ -1,4 +1,38 @@
-# İçerik filtresi testleri
+# Testler
+
+## Sohbet mesajı karakter sınırı
+
+```sh
+swiftc -module-cache-path /tmp/meydan-swift-cache \
+  Meydan-IOS/Core/Validation/ChatMessageValidation.swift Tests/ChatMessageValidationTests.swift \
+  -o /tmp/meydan-chat-validation-tests
+/tmp/meydan-chat-validation-tests
+```
+
+499/500/501 karakter, uzun metin yapıştırma, kısaltarak düzeltme, Türkçe harfler,
+birleşik emoji ve kenar boşlukları test edilir. Cihazda 500 karakteri aşan taslağın
+kesilmeden korunduğunu, uyarı gösterildiğini ve gönderimin kısaltılana kadar kapalı
+kaldığını kontrol edin.
+
+## Ortak görsel yükleyici
+
+Çalışan bir iOS simülatörü ile (Apple Silicon):
+
+```sh
+xcrun swiftc -swift-version 6 -module-cache-path /tmp/meydan-image-module-cache \
+  -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios18.0-simulator \
+  Meydan-IOS/Core/Components/ReliableAsyncImage.swift Tests/RemoteImageLoaderTests.swift \
+  -o /tmp/meydan-image-tests
+xcrun simctl spawn booted /tmp/meydan-image-tests
+```
+
+Gerçek ağ kullanmadan URLProtocol üzerinden başarılı görsel önbelleği, aynı URL'ye
+eşzamanlı isteklerin paylaşımı, 503 sonrası yeniden deneme, 404 ve bozuk görsel
+yanıtlarının önbelleğe alınmaması kontrol edilir. Cihazda bağlantıyı kesip geri
+getirerek ve sayfayı yenileyerek başarısız görsellerin yeniden yüklendiğini kontrol edin.
+403/404 döndüren veya süresi dolmuş imzalı URL'lerin sunucuda düzeltilmesi gerekir.
+
+## İçerik filtresi testleri
 
 Proje kökünden çalıştırın:
 
@@ -10,7 +44,8 @@ swiftc -swift-version 6 -module-cache-path /tmp/meydan-swift-cache \
 /tmp/meydan-content-filter-tests
 ```
 
-Testler DOCX'ten alınan 1.039 girdinin tamamını, Türkçe büyük/küçük harfleri,
+Testler `kelime filtresi son hali_5 kasım 2026.docx.pdf` dosyasından alınan 1.308
+girdinin tamamını, Türkçe büyük/küçük harfleri,
 noktalama işaretlerini, çok satırlı ifadeleri, görünmez karakterleri ve normal
 kelimelerin içindeki kısa eşleşmelerin engellenmemesini kontrol eder.
 
@@ -123,6 +158,16 @@ veri içermeyen Postman sözleşmesiyle karşılaştırır. Mail OTP'nin sayı, 
 olması; çift kapak, ticket ve anket alanları kontrol edilir. API'ye istek göndermez.
 
 ## API response sarmalları
+
+Bildirim butonlarının canlı/planlı/sona ermiş oda durumları ve durum geçişleri:
+
+```sh
+swiftc -module-cache-path /tmp/meydan-swift-cache \
+  Meydan-IOS/Models/MeModel.swift Meydan-IOS/Models/RoomModel.swift \
+  Meydan-IOS/Models/RoomServiceModels.swift Meydan-IOS/Models/NotificationModel.swift \
+  Tests/NotificationRoomStatusTests.swift -o /tmp/meydan-notification-status-tests
+/tmp/meydan-notification-status-tests
+```
 
 ```sh
 swiftc -module-cache-path /tmp/meydan-swift-cache \

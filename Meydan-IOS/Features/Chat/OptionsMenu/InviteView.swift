@@ -249,7 +249,7 @@ private struct InviteSuggestionRow: View {
     @ViewBuilder
     private var avatar: some View {
         if let url = URL(string: person.imageName), url.scheme != nil {
-            AsyncImage(url: url) { phase in
+            ReliableAsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
                     image

@@ -18,6 +18,9 @@ multipart alanları açısından kontrol edildi. Değer içermeyen sözleşme ko
   Parola sıfırlama kod kontrolü: `email` ve string `code` (baştaki sıfırlar korunur).
 - Profil doğum tarihi: üst seviyede `birthday`; ilgi alanları: `hobby_ids`.
 - Parola kontrolünün döndürdüğü `ticket`, parola değiştirme/silme/dondurma isteğine taşınır.
+- Google/Apple hesaplarında silme ve dondurma akışları parola kontrolü yapmaz;
+  mevcut Bearer oturumu ile `ticket` alanı olmadan istek gönderir. API'nin sosyal
+  hesaplar için bu gövdeyi kabul etmesi canlı ortamda doğrulanmalıdır.
   Parola değiştirmede `new_password`, `confirm_password` kullanılır. Ticket olmadan işlem yapılmaz.
   Ticket yanıtı için kök veya `data.ticket` desteklenir; eski `accessPermitToken` desteği korunur.
 - Oda oluşturma/düzenleme: `coverImage` ve `croppedCoverImage`.
@@ -53,7 +56,7 @@ Arama mevcut birleşik `/search?q=...&type=all&page=1&limit=20` yolunu kullanır
   refresh token saklama/yenileme akışı yok. Otomatik yeniden deneme eklenmedi.
 - `GET /social/search`: kişi araması için alternatif; uygulama birleşik aramayı kullanıyor.
 - `GET /rooms/:id/poll`: kullanılmıyor; anket detayları ve sonuçları doğrulanan RTDB
-  `messages/{roomId}/poll` sözleşmesinden gerçek zamanlı okunuyor.
+  `rooms/{roomId}/polls/current` sözleşmesinden gerçek zamanlı okunuyor.
 - Koleksiyonda karşılığı olmayan yollar korundu: email değiştirme/doğrulama, kullanıcı/oda
   paylaşım linkleri, oda erişim kontrolü/katılımcılar, gecikmeli kapatma, tek bildirim okuma.
   Bunların yeni sunucuda çalıştığı doğrulanmadı. Özellikle tek bildirim okuma tümünü okuma
@@ -235,10 +238,12 @@ genişliğinden hesaplanır.
 
 ## RTDB anket sonuçları
 
-Paylaşılan Firebase verisi salt okunur REST isteğiyle doğrulandı:
-`messages/{roomId}/poll` altında `question`, `allowMultiple`, `isActive`, milisaniye
+Güncel kullanıcı Firebase örneğine göre aktif anket yolu:
+`rooms/{roomId}/polls/current` altında `question`, `allowMultiple`, `isActive`, milisaniye
 cinsinden `createdAt` / `expiresAt` ve `options: [{id, text, votes}]` var.
-`messages/{roomId}/poll_votes/{backendUserId}` ise seçilen seçenek ID'lerinin dizisi.
+Kişisel oy dinleyicisi halen önceki `messages/{roomId}/poll_votes/{backendUserId}`
+yolunu kullanıyor. Güncel paylaşılan örnekte kişisel oy kayıtları bulunmadığından
+bu yolun yeni sunucu yapısındaki karşılığı ayrıca doğrulanmalıdır.
 
 - Sonuçlar `.value` dinleyicisiyle `options[].votes` üzerinden hesaplanır; istemci oy
   sayacı artırmaz. Başarılı HTTP yanıtı da toplamlara ayrıca eklenmez.

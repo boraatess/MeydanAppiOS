@@ -155,7 +155,7 @@ struct RoomCardView: View {
                             } label: {
                                 Image(systemName: isNotificationSubscribed ? "bell.fill" : "bell")
                                     .font(.system(size: 20, weight: .semibold))
-                                    .foregroundColor(isNotificationSubscribed ? Color(red: 1, green: 0.45, blue: 0.4) : .white)
+                                    .foregroundColor(.white)
                                     .frame(width: 56, height: 56)
                                     .background(Color(hex: "1B1B1B"))
                                     .clipShape(RoundedRectangle(cornerRadius: 18))
@@ -196,7 +196,7 @@ struct RemoteOrAssetImage: View {
     var body: some View {
         GeometryReader { geo in
             if let url = URL(string: source), url.scheme != nil {
-                AsyncImage(url: url) { phase in
+                ReliableAsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
                         image

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DeleteAccountView: View {
+    var isSocialLogin: Bool = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var authManager: AuthenticationManager
     @EnvironmentObject private var appFlowState: AppFlowState
@@ -17,11 +18,12 @@ struct DeleteAccountView: View {
                 } else if viewModel.step == 2 {
                     DeletePasswordStep(
                         password: $viewModel.password,
+                        requiresPassword: !isSocialLogin,
                         isLoading: viewModel.isLoading,
                         errorMessage: viewModel.errorMessage,
                         onConfirm: {
                             Task {
-                                await viewModel.deleteAccount()
+                                await viewModel.deleteAccount(isSocialLogin: isSocialLogin)
                             }
                         }
                     )
@@ -119,6 +121,7 @@ private struct DeleteConfirmationStep: View {
 
 private struct DeletePasswordStep: View {
     @Binding var password: String
+    let requiresPassword: Bool
     let isLoading: Bool
     let errorMessage: String?
     let onConfirm: () -> Void
@@ -126,7 +129,7 @@ private struct DeletePasswordStep: View {
     
     var body: some View {
         VStack(spacing: 40) {
-            Text("Hesabınızı silmek için parolanızı giriniz.")
+            Text(requiresPassword ? "Hesabınızı silmek için parolanızı giriniz." : "Hesabınızın silinmesini onaylıyor musunuz?")
                 .font(.manrope(.bold, size: 18))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.center)
@@ -139,29 +142,31 @@ private struct DeletePasswordStep: View {
                 .padding(.horizontal, 24)
             
             VStack(spacing: 8) {
-                ZStack(alignment: .trailing) {
-                    if isSecure {
-                        SecureField("", text: $password)
-                    } else {
-                        TextField("", text: $password)
-                    }
+                if requiresPassword {
+                    ZStack(alignment: .trailing) {
+                        if isSecure {
+                            SecureField("", text: $password)
+                        } else {
+                            TextField("", text: $password)
+                        }
                     
-                    Button {
-                        isSecure.toggle()
-                    } label: {
-                        Image(systemName: isSecure ? "eye.slash" : "eye")
-                            .foregroundColor(.white.opacity(0.6))
+                        Button {
+                            isSecure.toggle()
+                        } label: {
+                            Image(systemName: isSecure ? "eye.slash" : "eye")
+                                .foregroundColor(.white.opacity(0.6))
+                        }
+                        .padding(.trailing, 16)
                     }
-                    .padding(.trailing, 16)
+                    .padding(.horizontal, 16)
+                    .frame(height: 56)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12)
+                            .fill(Color.white.opacity(0.1))
+                    )
+                    .padding(.horizontal, 24)
+                    .foregroundColor(.white)
                 }
-                .padding(.horizontal, 16)
-                .frame(height: 56)
-                .background(
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.white.opacity(0.1))
-                )
-                .padding(.horizontal, 24)
-                .foregroundColor(.white)
                 
                 if let error = errorMessage {
                     Text(error)
@@ -184,10 +189,10 @@ private struct DeletePasswordStep: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 56)
-                .background(password.isEmpty || isLoading ? Color.branding.opacity(0.5) : Color.branding)
+                .background((requiresPassword && password.isEmpty) || isLoading ? Color.branding.opacity(0.5) : Color.branding)
                 .cornerRadius(12)
             }
-            .disabled(password.isEmpty || isLoading)
+            .disabled((requiresPassword && password.isEmpty) || isLoading)
             .padding(.horizontal, 24)
         }
     }

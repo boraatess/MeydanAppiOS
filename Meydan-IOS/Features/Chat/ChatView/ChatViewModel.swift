@@ -8,13 +8,16 @@ class ChatViewModel: ObservableObject {
     // list of messages
     @Published var messages: [Message] = []
     // current message text in the text field
-    static let maxMessageCharacterLimit = 500
-    @Published var currentMessageText: String = "" {
-        didSet {
-            if currentMessageText.count > Self.maxMessageCharacterLimit {
-                currentMessageText = String(currentMessageText.prefix(Self.maxMessageCharacterLimit))
-            }
-        }
+    static let maxMessageCharacterLimit = ChatMessageValidation.characterLimit
+    @Published var currentMessageText: String = ""
+
+    var messageLengthWarning: String? {
+        ChatMessageValidation.lengthWarning(for: currentMessageText)
+    }
+
+    var canSendMessage: Bool {
+        isJoinedToRoom && !showRoomEndedInfo && messageLengthWarning == nil
+            && !currentMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     @Published var messageValidationError: String?
     @Published var pollValidationError: String?
@@ -182,7 +185,7 @@ class ChatViewModel: ObservableObject {
     }
 
     func endPoll() {
-        guard pollState == .active, !isEndingPoll, !isVoting else { return }
+        guard isCurrentUserRoomOwner, pollState == .active, !isEndingPoll, !isVoting else { return }
         isEndingPoll = true
         let pollCreatedAt = realtimePoll?.createdAt
         Task {
@@ -401,7 +404,7 @@ class ChatViewModel: ObservableObject {
         }
 
         if let pollHandle {
-            dbRef.child("messages").child(roomId).child("poll").removeObserver(withHandle: pollHandle)
+            dbRef.child("rooms").child(roomId).child("polls").child("current").removeObserver(withHandle: pollHandle)
         }
         stopOwnVoteListener()
         pollHandle = nil
@@ -451,7 +454,7 @@ class ChatViewModel: ObservableObject {
 
     private func listenForPoll() {
         guard let dbRef, hasValidRoomId else { return }
-        pollHandle = dbRef.child("messages").child(roomId).child("poll").observe(.value, with: { [weak self] snapshot in
+        pollHandle = dbRef.child("rooms").child(roomId).child("polls").child("current").observe(.value, with: { [weak self] snapshot in
             guard let self else { return }
             guard snapshot.exists() else {
                 self.realtimePoll = nil
@@ -647,6 +650,10 @@ class ChatViewModel: ObservableObject {
     // MARK: - User Actions
     
     func sendMessage() {
+        if let warning = messageLengthWarning {
+            messageValidationError = warning
+            return
+        }
         let messageText = currentMessageText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !messageText.isEmpty, isJoinedToRoom, !showRoomEndedInfo else { return }
         messageValidationError = ContentFilter.warning(for: messageText)
@@ -666,6 +673,10 @@ class ChatViewModel: ObservableObject {
     }
 
     private func persistMessage(text: String) {
+        if let warning = ChatMessageValidation.lengthWarning(for: text) {
+            messageValidationError = warning
+            return
+        }
         guard let dbRef else {
             print("DEBUG: Firebase yapılandırılmadığı için mesaj RTDB'ye yazılmadı.")
             return

@@ -197,7 +197,7 @@ private struct FollowUserRow: View {
                         if let source = user.profileImageURL,
                            let url = URL(string: source),
                            url.scheme != nil {
-                            AsyncImage(url: url) { phase in
+                            ReliableAsyncImage(url: url) { phase in
                                 if case .success(let image) = phase {
                                     image.resizable().scaledToFill()
                                 } else {

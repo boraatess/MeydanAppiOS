@@ -135,7 +135,12 @@ extension View {
     @ViewBuilder
     func pullToRefresh(_ action: @escaping @Sendable () async -> Void) -> some View {
         if #available(iOS 15.0, macOS 12.0, *) {
-            self.refreshable { await action() }
+            self.refreshable {
+                await action()
+                await MainActor.run {
+                    NotificationCenter.default.post(name: .retryFailedImages, object: nil)
+                }
+            }
         } else {
             self
         }

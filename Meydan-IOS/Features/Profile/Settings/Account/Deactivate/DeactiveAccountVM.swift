@@ -7,8 +7,6 @@
 
 import Foundation
 
-
-
 @MainActor
 class DeactiveAccountVM: ObservableObject {
     
@@ -17,8 +15,9 @@ class DeactiveAccountVM: ObservableObject {
     @Published var errorMessage: String?
     @Published var isDeactivated = false
     
-    func deactivateAccount() async -> Bool {
-        guard !password.isEmpty else {
+    func deactivateAccount(isSocialLogin: Bool = false) async -> Bool {
+        guard !isLoading else { return false }
+        guard isSocialLogin || !password.isEmpty else {
             errorMessage = "Lütfen şifrenizi giriniz."
             return false
         }
@@ -28,10 +27,14 @@ class DeactiveAccountVM: ObservableObject {
         defer { isLoading = false }
         
         do {
-            let check = try await UserService.shared.checkPassword(request: CheckPasswordRequest(password: password))
-            guard check.isValid, let ticket = check.ticket, !ticket.isEmpty else {
-                errorMessage = "Parolanız doğrulanamadı."
-                return false
+            var ticket: String?
+            if !isSocialLogin {
+                let check = try await UserService.shared.checkPassword(request: CheckPasswordRequest(password: password))
+                guard check.isValid, let verifiedTicket = check.ticket, !verifiedTicket.isEmpty else {
+                    errorMessage = "Parolanız doğrulanamadı."
+                    return false
+                }
+                ticket = verifiedTicket
             }
             let request = DisableAccountRequest(ticket: ticket)
             _ = try await UserService.shared.disableAccount(request: request)

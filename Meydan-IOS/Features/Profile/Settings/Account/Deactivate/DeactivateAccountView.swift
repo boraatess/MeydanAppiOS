@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DeactivateAccountView: View {
+    var isSocialLogin: Bool = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var authManager: AuthenticationManager
     @EnvironmentObject private var appFlowState: AppFlowState
@@ -19,11 +20,12 @@ struct DeactivateAccountView: View {
                 } else if step == 2 {
                     DeactivatePasswordStep(
                         password: $viewModel.password,
+                        requiresPassword: !isSocialLogin,
                         isLoading: viewModel.isLoading,
                         errorMessage: viewModel.errorMessage,
                         onConfirm: {
                             Task {
-                                let success = await viewModel.deactivateAccount()
+                                let success = await viewModel.deactivateAccount(isSocialLogin: isSocialLogin)
                                 if success {
                                     step = 3
                                 }
@@ -128,6 +130,7 @@ private struct DeactivateConfirmationStep: View {
 
 private struct DeactivatePasswordStep: View {
     @Binding var password: String
+    let requiresPassword: Bool
     var isLoading: Bool
     var errorMessage: String?
     let onConfirm: () -> Void
@@ -136,7 +139,7 @@ private struct DeactivatePasswordStep: View {
     
     var body: some View {
         VStack(spacing: 24) {
-            Text("Hesabınızı devre dışı bırakmak için parolanızı giriniz!")
+            Text(requiresPassword ? "Hesabınızı devre dışı bırakmak için parolanızı giriniz!" : "Hesabınızın devre dışı bırakılmasını onaylıyor musunuz?")
                 .font(.manrope(.medium, size: 16))
                 .foregroundColor(.white)
                 .multilineTextAlignment(.center)
@@ -147,31 +150,33 @@ private struct DeactivatePasswordStep: View {
                 )
                 .padding(.horizontal, 24)
             
-            ZStack(alignment: .trailing) {
-                if isSecure {
-                    SecureField("************", text: $password)
-                        .focused($isFocused)
-                } else {
-                    TextField("************", text: $password)
-                        .focused($isFocused)
-                }
+            if requiresPassword {
+                ZStack(alignment: .trailing) {
+                    if isSecure {
+                        SecureField("************", text: $password)
+                            .focused($isFocused)
+                    } else {
+                        TextField("************", text: $password)
+                            .focused($isFocused)
+                    }
                 
-                Button {
-                    isSecure.toggle()
-                } label: {
-                    Image(systemName: isSecure ? "eye.slash" : "eye")
-                        .foregroundColor(.white.opacity(0.6))
+                    Button {
+                        isSecure.toggle()
+                    } label: {
+                        Image(systemName: isSecure ? "eye.slash" : "eye")
+                            .foregroundColor(.white.opacity(0.6))
+                    }
+                    .padding(.trailing, 16)
                 }
-                .padding(.trailing, 16)
+                .padding(.horizontal, 16)
+                .frame(height: 56)
+                .background(
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color.white.opacity(0.1))
+                )
+                .padding(.horizontal, 24)
+                .foregroundColor(.white)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 56)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color.white.opacity(0.1))
-            )
-            .padding(.horizontal, 24)
-            .foregroundColor(.white)
             
             if let errorMessage {
                 Text(errorMessage)
@@ -195,16 +200,16 @@ private struct DeactivatePasswordStep: View {
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 16)
-                        .background(password.isEmpty ? Color.white.opacity(0.1) : Color.branding)
+                        .background(requiresPassword && password.isEmpty ? Color.white.opacity(0.1) : Color.branding)
                         .cornerRadius(12)
                 }
             }
             .padding(.horizontal, 24)
-            .disabled(password.isEmpty || isLoading)
+            .disabled((requiresPassword && password.isEmpty) || isLoading)
         }
         .onAppear {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                isFocused = true
+                isFocused = requiresPassword
             }
         }
     }

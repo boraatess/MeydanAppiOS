@@ -162,13 +162,13 @@ struct OtherUserProfileView: View {
                     }
                     .padding(.bottom, 48)
                 }
+                .scrollIndicators(.hidden)
                 .padding(.horizontal, 16)
                 .pullToRefresh {
                     await viewModel.load(force: true)
                 }
             }
-            .frame(width: max(0, geometry.size.width - 32))
-            .padding(.horizontal, 16)
+            .frame(width: max(0, geometry.size.width))
             .blur(radius: showOptions ? 2 : 0)
             
             // Options Overlay
@@ -259,7 +259,7 @@ struct OtherUserProfileView: View {
     @ViewBuilder
     private var profileImage: some View {
         if let url = URL(string: viewModel.userProfile.profileImageURL), url.scheme != nil {
-            AsyncImage(url: url) { phase in
+            ReliableAsyncImage(url: url) { phase in
                 if case .success(let image) = phase {
                     image.resizable().scaledToFill()
                 } else {

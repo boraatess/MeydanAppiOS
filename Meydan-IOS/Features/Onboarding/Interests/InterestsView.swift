@@ -61,27 +61,6 @@ struct InterestsView: View {
                 .background(Color.background)
             }
 
-            // Custom top-left back button overlay
-            VStack {
-                HStack {
-                    Button(action: {
-                        TokenStorage.shared.clear()
-                        authManager.logout()
-                        appFlowState.navigate(to: .auth)
-                    }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.left")
-                            Text("Geri")
-                        }
-                        .foregroundColor(.white)
-                    }
-                    Spacer()
-                }
-                Spacer()
-            }
-            .padding(.top, 12)
-            .padding(.leading, 12)
-            .ignoresSafeArea(.keyboard)
         }
         .loadingOverlay(isPresented: $viewModel.isLoading, message: "İlgi alanları yükleniyor…")
     }

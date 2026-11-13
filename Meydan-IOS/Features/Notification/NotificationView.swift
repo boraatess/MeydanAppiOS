@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NotificationView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var blockedUsers = BlockedUsersStore.shared
 
     private func visible(_ items: [NotificationItem]) -> [NotificationItem] {
@@ -14,7 +15,7 @@ struct NotificationView: View {
         NavigationStack(path: $navigationPath) {
             GeometryReader { geometry in
                 let safeWidth = geometry.size.width.isFinite ? max(geometry.size.width, 0) : 0
-                let horizontalPadding = min(max(safeWidth * 0.045, 16), 24)
+                let horizontalPadding: CGFloat = 16
                 let contentMaxWidth = min(max(safeWidth - (horizontalPadding * 2), 0), 560)
 
                 VStack(spacing: 8) {
@@ -55,7 +56,6 @@ struct NotificationView: View {
                     maxHeight: .infinity,
                     alignment: .top
                 )
-                .padding(.horizontal, 16)
                 .padding(.top, 16)
                 .padding(.bottom, 32)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -68,15 +68,17 @@ struct NotificationView: View {
                         .padding(.top, 12)
                 }
             }
-            .fullScreenCover(item: $chatDestination) { destination in
+            .fullScreenCover(item: $chatDestination, onDismiss: {
+                Task { await viewModel.refreshRoomStatuses() }
+            }) { destination in
                 ChatView(
                     roomId: destination.roomId,
                     roomTitle: destination.roomTitle,
                     roomOwnerUsername: destination.roomOwnerUsername,
-                    roomOwnerUserId: destination.roomOwnerUserId
+                    roomOwnerUserId: destination.roomOwnerUserId,
+                    roomOwnerAvatarURL: destination.roomOwnerAvatarURL
                 )
             }
-            .padding(.horizontal, 8)
             .padding(.top, 8)
             .navigationDestination(for: ProfileNavigation.self) { destination in
                 switch destination {
@@ -117,6 +119,17 @@ struct NotificationView: View {
             .onAppear {
                 viewModel.fetchNotifications()
             }
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                while !Task.isCancelled {
+                    await viewModel.refreshRoomStatuses()
+                    do {
+                        try await Task.sleep(for: .seconds(30))
+                    } catch {
+                        return
+                    }
+                }
+            }
             .refreshable {
                 await viewModel.refreshAndMarkAllAsRead()
             }
@@ -149,7 +162,6 @@ struct NotificationView: View {
             }
             .buttonStyle(.plain)
         }
-        .padding(.horizontal, 8)
         .frame(maxWidth: .infinity)
         
     }
@@ -183,7 +195,6 @@ struct NotificationView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
             .padding(.bottom, 24)
         }
     }
@@ -315,7 +326,7 @@ struct NotificationRow: View {
     @ViewBuilder
     private var notificationAvatar: some View {
         if let url = URL(string: notification.imageUrl), url.scheme != nil {
-            AsyncImage(url: url) { phase in
+            ReliableAsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
                     image

@@ -3,6 +3,12 @@ import Foundation
 @main
 struct AuthContractTests {
     static func main() throws {
+        let socialAccountAction = try JSONEncoder().encode(DisableAccountRequest(ticket: nil))
+        let socialAccountJSON = try JSONSerialization.jsonObject(with: socialAccountAction) as! [String: Any]
+        precondition(socialAccountJSON.isEmpty)
+        let passwordAccountAction = try JSONEncoder().encode(DisableAccountRequest(ticket: "verified-ticket"))
+        let passwordAccountJSON = try JSONSerialization.jsonObject(with: passwordAccountAction) as! [String: Any]
+        precondition(passwordAccountJSON["ticket"] as? String == "verified-ticket")
         let login = LoginRequest(identifier: "test", password: "secret-password", fcmToken: "push-secret")
         let loginData = try JSONEncoder().encode(login)
         let loginJSON = try JSONSerialization.jsonObject(with: loginData) as! [String: Any]

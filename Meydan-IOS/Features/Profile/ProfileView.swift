@@ -43,13 +43,13 @@ struct ProfileView: View {
                 .foregroundColor(.white)
                 .buttonStyle(.plain)
                 .frame(height: 44)
-                .padding(.leading, 32)
-                .padding(.trailing, 20)
+                .padding(.leading, 16)
+                .padding(.trailing, 4)
                 .padding(.top, 16)
 
                 if let user = viewModel.userProfile {
                     ProfileHeaderSection(user: user)
-                        .padding(.horizontal, 32)
+                        .padding(.horizontal, 16)
                         .padding(.vertical, 16)
                 }
 
@@ -79,7 +79,7 @@ struct ProfileView: View {
                                 .padding(.vertical, 100)
                         }
                     }
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 16)
                     .padding(.bottom, 48)
                 }
                 .pullToRefresh {
@@ -142,7 +142,6 @@ struct ProfileView: View {
                     }
                 }
             }
-            .padding(.horizontal, 8)
             .navigationDestination(for: ProfileNavigation.self) { destination in
                 switch destination {
                 case .followers(let userId):
@@ -159,16 +158,16 @@ struct ProfileView: View {
                     AccountSettingsView(user: user)
                 case .passwordRenewal:
                     PasswordRenewalView()
-                case .deleteAccount:
-                    DeleteAccountView()
+                case .deleteAccount(let isSocialLogin):
+                    DeleteAccountView(isSocialLogin: isSocialLogin)
                 case .blockedUsers:
                     BlockedUsersView()
                 case .emailUpdate:
                     EmailUpdateView()
                 case .emailVerification(let email):
                     EmailVerificationView(email: email)
-                case .deactivateAccount:
-                    DeactivateAccountView()
+                case .deactivateAccount(let isSocialLogin):
+                    DeactivateAccountView(isSocialLogin: isSocialLogin)
                 case .otherProfile(let userId, let name, let username):
                     OtherUserProfileView(userId: userId, name: name, username: username)
                 }
@@ -219,7 +218,8 @@ struct ProfileView: View {
                 roomId: destination.roomId,
                 roomTitle: destination.roomTitle,
                 roomOwnerUsername: destination.roomOwnerUsername,
-                roomOwnerUserId: destination.roomOwnerUserId
+                roomOwnerUserId: destination.roomOwnerUserId,
+                roomOwnerAvatarURL: destination.roomOwnerAvatarURL
             )
         }
     }
@@ -238,7 +238,7 @@ struct ProfileView: View {
 }
 
 enum ProfileNavigation: Hashable {
-    case followers(userId: String), following(userId: String), settings(user: UserProfile), personalInfo(user: UserProfile), accountSettings(user: UserProfile), contactUs, passwordRenewal, deleteAccount, blockedUsers, emailUpdate, emailVerification(email: String), deactivateAccount, otherProfile(userId: String, name: String, username: String)
+    case followers(userId: String), following(userId: String), settings(user: UserProfile), personalInfo(user: UserProfile), accountSettings(user: UserProfile), contactUs, passwordRenewal, deleteAccount(isSocialLogin: Bool), blockedUsers, emailUpdate, emailVerification(email: String), deactivateAccount(isSocialLogin: Bool), otherProfile(userId: String, name: String, username: String)
 }
 
 private enum BroadcastOptionsKind: Equatable {
@@ -257,7 +257,7 @@ private struct ProfileHeaderSection: View {
                 // Avatar
                 Group {
                     if user.profileImageURL.starts(with: "http") {
-                        AsyncImage(url: URL(string: user.profileImageURL)) { phase in
+                        ReliableAsyncImage(url: URL(string: user.profileImageURL)) { phase in
                             switch phase {
                             case .success(let image):
                                 image
@@ -315,7 +315,7 @@ private struct ProfileHeaderSection: View {
             }
             
             // Second Row: Bio Details
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(user.username)
                     .font(.manrope(.bold, size: 16))
                     .foregroundColor(.white)
@@ -323,11 +323,14 @@ private struct ProfileHeaderSection: View {
                     .truncationMode(.tail)
                 
                 Text(user.bio)
-                    .font(.manrope(.medium, size: 14))
+                    .font(.manrope(.medium, size: 16))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.leading)
                     .lineLimit(3)
+                    .lineSpacing(2)
+                    .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

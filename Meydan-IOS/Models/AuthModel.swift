@@ -210,7 +210,7 @@ struct ImageUploadData: Decodable, Sendable {
 }
 
 struct DisableAccountRequest: Encodable, Sendable {
-    let ticket: String
+    let ticket: String?
 }
 
 struct RequestEmailUpdateRequest: Encodable, Sendable {

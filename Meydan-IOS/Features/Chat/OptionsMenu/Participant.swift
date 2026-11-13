@@ -132,7 +132,7 @@ struct ParticipantRow: View {
         if let avatar = participant.avatar,
            !avatar.isEmpty,
            let url = URL(string: avatar) {
-            AsyncImage(url: url) { phase in
+            ReliableAsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
                     image

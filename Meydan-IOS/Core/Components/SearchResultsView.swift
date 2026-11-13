@@ -250,7 +250,7 @@ private struct SearchPersonAvatar: View {
 
     var body: some View {
         if let url = URL(string: source), url.scheme != nil {
-            AsyncImage(url: url) { phase in
+            ReliableAsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
                     image

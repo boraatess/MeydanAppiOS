@@ -102,7 +102,7 @@ private struct BlockedUserRow: View {
         HStack(spacing: 16) {
             // Avatar (Buraya Nuke / AsyncImage entegre edilebilir, şimdilik placeholder)
             if let avatar = user.avatar, !avatar.isEmpty, let url = URL(string: avatar) {
-                AsyncImage(url: url) { phase in
+                ReliableAsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image
                             .resizable()

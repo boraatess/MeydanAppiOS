@@ -30,6 +30,7 @@ class HomeViewModel: ObservableObject {
     @Published var shareURL: URL? = nil
     @Published var showShareSheet = false
     @Published var roomNotificationError: String?
+    @Published var shouldOpenNotificationSettings = false
     
     func fetchShareURL(roomId: String) {
         Task {
@@ -54,15 +55,23 @@ class HomeViewModel: ObservableObject {
 
     func toggleRoomNotification(roomId: String) {
         roomNotificationError = nil
+        shouldOpenNotificationSettings = false
         Task {
-            await PushNotificationManager.shared.requestPermissionAndRegister(openSettingsIfDenied: true)
-            guard PushNotificationManager.shared.permissionGranted else {
+            let pushManager = PushNotificationManager.shared
+            await pushManager.requestPermissionAndRegister(openSettingsIfDenied: true)
+            guard pushManager.permissionGranted else {
                 roomNotificationError = "Bildirim izni kapalı. Ayarlar'dan Meydan bildirimlerine izin verin."
+                shouldOpenNotificationSettings = true
                 return
             }
 
             do {
-                try await PushNotificationManager.shared.toggleRoomSubscription(roomId: roomId)
+                let wasSubscribed = pushManager.isSubscribedToRoom(roomId)
+                try await pushManager.toggleRoomSubscription(roomId: roomId)
+                if !wasSubscribed, let hint = pushManager.lockScreenNotificationHint {
+                    roomNotificationError = hint
+                    shouldOpenNotificationSettings = true
+                }
             } catch {
                 roomNotificationError = error.localizedDescription
             }

@@ -24,7 +24,7 @@ protocol AuthServiceProtocol {
     func updateEmail(request: UpdateEmailRequest) async throws -> Empty
     func requestEmailUpdate(request: RequestEmailUpdateRequest) async throws -> Empty
     func verifyEmailUpdate(request: VerifyEmailUpdateRequest) async throws -> Empty
-    func deleteAccount(ticket: String) async throws -> Empty
+    func deleteAccount(ticket: String?) async throws -> Empty
     func createSupport(request: SupportRequest) async throws -> Empty
 }
 
@@ -173,7 +173,7 @@ class AuthService: NSObject, AuthServiceProtocol {
         return try await performRequest(url: url, method: .post, parameters: request)
     }
 
-    func deleteAccount(ticket: String) async throws -> Empty {
+    func deleteAccount(ticket: String?) async throws -> Empty {
         let url = "\(baseURL)/user/delete-account"
         return try await performRequest(url: url, method: .delete, parameters: DisableAccountRequest(ticket: ticket))
     }

@@ -4,6 +4,12 @@ import Foundation
 struct APIResponseEnvelopeTests {
     static func main() throws {
         let decoder = JSONDecoder()
+        for provider in ["google", "apple"] {
+            let response = try decoder.decode(MeResponse.self, from: Data("{\"data\":{\"user\":{\"provider\":\"\(provider)\"}}}".utf8))
+            precondition(response.user.authProvider == provider)
+        }
+        let legacyProvider = try decoder.decode(MeResponse.self, from: Data(#"{"user":{"authProvider":"google"}}"#.utf8))
+        precondition(legacyProvider.user.authProvider == "google")
         let me = try decoder.decode(MeResponse.self, from: Data(#"{"success":true,"data":{"user":{"_id":"example-user","email_verified":true,"birthday":"2000-05-06T00:00:00.000Z","avatar":"avatar.jpg","bio":"Bio","hobbies":[],"followers_count":4,"following_count":2,"is_onboarded":false}}}"#.utf8))
         precondition(me.user.resolvedId == "example-user" && me.user.confirmed == true)
         precondition(me.user.profile?.avatar == "avatar.jpg" && me.user.profile?.bio == "Bio")

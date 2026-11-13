@@ -10,6 +10,16 @@ final class PushNotificationManager: ObservableObject {
     @Published private(set) var fcmToken: String?
     @Published private(set) var subscribedRoomIds: Set<String> = []
     @Published private(set) var permissionGranted = false
+    @Published private(set) var alertsEnabled = false
+    @Published private(set) var lockScreenEnabled = false
+    @Published private(set) var notificationCenterEnabled = false
+    @Published private(set) var soundsEnabled = false
+    @Published private(set) var badgesEnabled = false
+
+    var lockScreenNotificationHint: String? {
+        guard permissionGranted, !lockScreenEnabled else { return nil }
+        return "Oda bildirimlerine abone olundu; ancak iOS kilit ekranında gösterimi kapalı. Kilit ekranında görmek için Ayarlar'dan Meydan bildirimlerini açın."
+    }
 
     private let notificationService: NotificationServiceProtocol
     private let subscribedRoomsKey = "subscribedRoomNotificationIds"
@@ -35,7 +45,7 @@ final class PushNotificationManager: ObservableObject {
                 _ = try await center.requestAuthorization(options: [.alert, .badge, .sound])
                 settings = await center.notificationSettings()
             }
-            permissionGranted = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
+            updatePermissionState(from: settings)
             guard permissionGranted else {
                 if openSettingsIfDenied, settings.authorizationStatus == .denied,
                    let url = URL(string: UIApplication.openSettingsURLString) {
@@ -55,7 +65,7 @@ final class PushNotificationManager: ObservableObject {
 
     func refreshPermissionAndRegistration() async {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        permissionGranted = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
+        updatePermissionState(from: settings)
         if permissionGranted {
             await requestPermissionAndRegister()
         }
@@ -75,13 +85,18 @@ final class PushNotificationManager: ObservableObject {
         }
     }
 
+    func openAppNotificationSettings() async {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        await UIApplication.shared.open(url)
+    }
+
     func isSubscribedToRoom(_ roomId: String) -> Bool {
         subscribedRoomIds.contains(roomId)
     }
 
     func subscribeToRoom(roomId: String) async throws {
         let settings = await UNUserNotificationCenter.current().notificationSettings()
-        permissionGranted = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
+        updatePermissionState(from: settings)
         guard permissionGranted else {
             throw NetworkError.serverError(message: "Bildirim izni kapalı. Ayarlar'dan Meydan bildirimlerine izin verin.")
         }
@@ -117,6 +132,15 @@ final class PushNotificationManager: ObservableObject {
         fcmToken = token
         await syncTokenWithBackend()
         return token
+    }
+
+    private func updatePermissionState(from settings: UNNotificationSettings) {
+        permissionGranted = [.authorized, .provisional, .ephemeral].contains(settings.authorizationStatus)
+        alertsEnabled = settings.alertSetting == .enabled
+        lockScreenEnabled = settings.lockScreenSetting == .enabled
+        notificationCenterEnabled = settings.notificationCenterSetting == .enabled
+        soundsEnabled = settings.soundSetting == .enabled
+        badgesEnabled = settings.badgeSetting == .enabled
     }
 
     private func validateRoomSubscription(_ response: NotificationActionResponse) throws {

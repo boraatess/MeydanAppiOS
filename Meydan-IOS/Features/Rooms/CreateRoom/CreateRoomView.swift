@@ -77,7 +77,7 @@ struct CreateRoomView: View {
         self.mode = mode
         self.onBack = onBack
         _viewModel = StateObject(wrappedValue: CreateRoomViewModel())
-        _title = State(initialValue: mode.initialTitle)
+        _title = State(initialValue: String(mode.initialTitle.prefix(CreateRoomViewModel.titleCharacterLimit)))
         _selectedDate = State(initialValue: mode.initialDate)
         _categoryText = State(initialValue: mode.initialCategoryValue)
         _existingImageURL = State(initialValue: mode.initialImageURL)
@@ -101,7 +101,13 @@ struct CreateRoomView: View {
                         
                         // Inputs
                         VStack(spacing: 12) {
-                            customTextField(placeholder: "Yayın Başlığı Yazınız", text: $title)
+                            VStack(alignment: .trailing, spacing: 6) {
+                                customTextField(placeholder: "Yayın Başlığı Yazınız", text: titleBinding)
+                                Text("\(title.count)/\(CreateRoomViewModel.titleCharacterLimit)")
+                                    .font(.manrope(.regular, size: 12))
+                                    .foregroundColor(title.count == CreateRoomViewModel.titleCharacterLimit ? Color(hex: "#FF5C5C") : .white.opacity(0.55))
+                                    .accessibilityLabel("\(title.count) / \(CreateRoomViewModel.titleCharacterLimit) karakter")
+                            }
                             
                             customSelectField(placeholder: "Tarih-Saat Belirleyiniz", value: formattedDateTime) {
                                 withAnimation { showDatePicker = true }
@@ -309,7 +315,7 @@ struct CreateRoomView: View {
                 }
             } else if !existingImageURL.isEmpty && !didRemoveExistingImage {
                 ZStack(alignment: .topTrailing) {
-                    AsyncImage(url: URL(string: existingImageURL)) { phase in
+                    ReliableAsyncImage(url: URL(string: existingImageURL)) { phase in
                         switch phase {
                         case .success(let image):
                             image
@@ -392,6 +398,13 @@ struct CreateRoomView: View {
         .cornerRadius(18)
     }
 
+    private var titleBinding: Binding<String> {
+        Binding(
+            get: { title },
+            set: { title = String($0.prefix(CreateRoomViewModel.titleCharacterLimit)) }
+        )
+    }
+
     private func customSelectField(placeholder: String, value: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
@@ -420,6 +433,10 @@ struct CreateRoomView: View {
                         showImagePicker = true
                     }
                 }
+                Text("iOS yalnızca seçtiğiniz görsele erişir; Fotoğraflar için ayrı bir izin gerekmez.")
+                    .font(.manrope(.regular, size: 12))
+                    .foregroundColor(.white.opacity(0.55))
+                    .multilineTextAlignment(.center)
                 popupOption(title: "Stok Görsel Seç", systemImage: "photo") {
                     showPhotoOptions = false
                     showStockImagePicker = true

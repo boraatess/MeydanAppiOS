@@ -141,7 +141,6 @@ struct DiscoverView: View {
                     scrollViewArea
                 }
             }
-            .padding(.horizontal, 12)
             .background(Color.background.ignoresSafeArea(edges: .bottom))
             .onChange(of: searchText) { newValue in
                 guard isSearchActive else { return }
@@ -183,7 +182,8 @@ struct DiscoverView: View {
                     roomId: destination.roomId,
                     roomTitle: destination.roomTitle,
                     roomOwnerUsername: destination.roomOwnerUsername,
-                    roomOwnerUserId: destination.roomOwnerUserId
+                    roomOwnerUserId: destination.roomOwnerUserId,
+                    roomOwnerAvatarURL: destination.roomOwnerAvatarURL
                 )
             }
             .navigationDestination(for: ProfileNavigation.self) { destination in
@@ -198,7 +198,6 @@ struct DiscoverView: View {
                     EmptyView()
                 }
             }
-            .padding(.horizontal, 16)
             .overlay {
                 if showOptions {
                     ZStack {
@@ -274,9 +273,12 @@ struct DiscoverView: View {
 
     private var categoryView: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 ForEach(viewModel.categories) { category in
-                    Button {
+                    CategoryButton(
+                        category: category,
+                        isSelected: viewModel.selectedCategory?.id == category.id
+                    ) {
                         withAnimation {
                             if viewModel.selectedCategory?.id == category.id {
                                 viewModel.selectedCategory = nil
@@ -284,25 +286,13 @@ struct DiscoverView: View {
                                 viewModel.selectedCategory = category
                             }
                         }
-                    } label: {
-                        Text(category.name)
-                            .font(.manrope(.medium, size: 14))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 24)
-                            .padding(.vertical, 10)
-                            .background(viewModel.selectedCategory?.id == category.id ? Color.white.opacity(0.3) : Color.white.opacity(0.1))
-                            .cornerRadius(12)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(Color.white.opacity(0.1), lineWidth: 0.5)
-                            )
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
         }
     }
-    
+
     private var scrollViewArea: some View {
         GeometryReader { geometry in
             ScrollViewReader { proxy in
@@ -322,7 +312,7 @@ struct DiscoverView: View {
     
     private func scrollViewContent(geometry: GeometryProxy) -> some View {
         let availableHeight = geometry.size.height
-        let horizontalMargin: CGFloat = 20
+        let horizontalMargin: CGFloat = 16
         let cardWidth = geometry.size.width - horizontalMargin * 2
         // Kart yüksekliğini biraz daha küçülterek alt ve üstten pay bırakıyoruz
         let cardHeight = availableHeight * 0.88
@@ -433,7 +423,7 @@ struct DiscoverCardContent: View {
                 Group {
                     switch DiscoverCoverSource.resolve(post.roomImage, assetExists: { UIImage(named: $0) != nil }) {
                     case .remote(let url):
-                        AsyncImage(url: url) { phase in
+                        ReliableAsyncImage(url: url) { phase in
                             switch phase {
                             case .success(let image):
                                 image.resizable().scaledToFill()
@@ -508,7 +498,7 @@ struct DiscoverCardContent: View {
                         // Creator Avatar
                         Group {
                             if post.creatorImageName.starts(with: "http") {
-                                AsyncImage(url: URL(string: post.creatorImageName)) { image in
+                                ReliableAsyncImage(url: URL(string: post.creatorImageName)) { image in
                                     image
                                         .resizable()
                                         .scaledToFill()

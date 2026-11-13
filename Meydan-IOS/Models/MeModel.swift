@@ -35,6 +35,7 @@ struct MeUser: Decodable, Sendable {
     let updatedAt: String?
 
     enum CodingKeys: String, CodingKey {
+        case provider
         case id = "id"
         case _id = "_id"
         case fullName, username, email, authProvider, status, confirmed, role, visible, profile, createdAt, updatedAt
@@ -53,7 +54,8 @@ struct MeUser: Decodable, Sendable {
         username = try container.decodeIfPresent(String.self, forKey: .username)
         email = try container.decodeIfPresent(String.self, forKey: .email)
         birthDate = try container.decodeIfPresent(String.self, forKey: .birthDate)
-        authProvider = try container.decodeIfPresent(String.self, forKey: .authProvider)
+        authProvider = try container.decodeIfPresent(String.self, forKey: .provider)
+            ?? container.decodeIfPresent(String.self, forKey: .authProvider)
         status = try container.decodeIfPresent(Int.self, forKey: .status)
         role = try container.decodeIfPresent(Int.self, forKey: .role)
         visible = try container.decodeIfPresent(Int.self, forKey: .visible)

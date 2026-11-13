@@ -51,7 +51,8 @@ struct FavoriteStreamersView: View {
                 roomId: destination.roomId,
                 roomTitle: destination.roomTitle,
                 roomOwnerUsername: destination.roomOwnerUsername,
-                roomOwnerUserId: destination.roomOwnerUserId
+                roomOwnerUserId: destination.roomOwnerUserId,
+                roomOwnerAvatarURL: destination.roomOwnerAvatarURL
             )
         }
         .alert("Sohbete Katılamıyorsunuz", isPresented: Binding(
@@ -395,7 +396,7 @@ private struct FavoriteStreamerAvatar: View {
 
     var body: some View {
         if let url = URL(string: source), url.scheme != nil {
-            AsyncImage(url: url) { phase in
+            ReliableAsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
                     image

@@ -5,6 +5,7 @@ struct ChatDestination: Identifiable, Hashable {
     let roomTitle: String
     let roomOwnerUsername: String
     let roomOwnerUserId: String
+    let roomOwnerAvatarURL: String?
 
     var id: String { roomId }
 
@@ -12,12 +13,14 @@ struct ChatDestination: Identifiable, Hashable {
         roomId: String,
         roomTitle: String,
         roomOwnerUsername: String,
-        roomOwnerUserId: String
+        roomOwnerUserId: String,
+        roomOwnerAvatarURL: String? = nil
     ) {
         self.roomId = roomId
         self.roomTitle = roomTitle
         self.roomOwnerUsername = roomOwnerUsername
         self.roomOwnerUserId = roomOwnerUserId
+        self.roomOwnerAvatarURL = roomOwnerAvatarURL
     }
 
     init(room: Room) {
@@ -25,7 +28,8 @@ struct ChatDestination: Identifiable, Hashable {
             roomId: room.roomId,
             roomTitle: room.title,
             roomOwnerUsername: room.creatorName,
-            roomOwnerUserId: room.creatorUserId
+            roomOwnerUserId: room.creatorUserId,
+            roomOwnerAvatarURL: room.creatorImageName
         )
     }
 
@@ -34,7 +38,8 @@ struct ChatDestination: Identifiable, Hashable {
             roomId: post.roomId,
             roomTitle: post.title,
             roomOwnerUsername: post.creatorUsername,
-            roomOwnerUserId: post.creatorUserId
+            roomOwnerUserId: post.creatorUserId,
+            roomOwnerAvatarURL: post.creatorImageName
         )
     }
 
@@ -49,7 +54,8 @@ struct ChatDestination: Identifiable, Hashable {
             roomId: liveRoomId,
             roomTitle: favoriteStreamer.title ?? "Sohbet Odası",
             roomOwnerUsername: favoriteStreamer.username,
-            roomOwnerUserId: favoriteStreamer.id
+            roomOwnerUserId: favoriteStreamer.id,
+            roomOwnerAvatarURL: favoriteStreamer.imageName
         )
     }
 }

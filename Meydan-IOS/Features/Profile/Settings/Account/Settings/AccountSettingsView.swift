@@ -91,7 +91,7 @@ struct AccountSettingsView: View {
                 
                 // Actions
                 VStack(spacing: 12) {
-                    NavigationLink(value: ProfileNavigation.deactivateAccount) {
+                    NavigationLink(value: ProfileNavigation.deactivateAccount(isSocialLogin: isSocialLogin)) {
                         Text("Hesabı Devre Dışı Bırak")
                             .font(.manrope(.bold, size: 16))
                             .foregroundColor(.white)
@@ -101,7 +101,7 @@ struct AccountSettingsView: View {
                             .cornerRadius(12)
                     }
                     
-                    NavigationLink(value: ProfileNavigation.deleteAccount) {
+                    NavigationLink(value: ProfileNavigation.deleteAccount(isSocialLogin: isSocialLogin)) {
                         Text("Hesabı Sil")
                             .font(.manrope(.bold, size: 16))
                             .foregroundColor(.white)

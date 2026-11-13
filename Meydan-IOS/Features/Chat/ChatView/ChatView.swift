@@ -19,13 +19,16 @@ struct ChatView: View {
     @Environment(\.dismiss) private var dismiss
     
     private let menuWidth: CGFloat = 220
+    private let roomOwnerAvatarURL: String?
 
     init(
         roomId: String = "test_room_123",
         roomTitle: String = "Türkiye - İspanya Maçı",
         roomOwnerUsername: String = "boraates",
-        roomOwnerUserId: String = ""
+        roomOwnerUserId: String = "",
+        roomOwnerAvatarURL: String? = nil
     ) {
+        self.roomOwnerAvatarURL = roomOwnerAvatarURL
         _viewModel = StateObject(
             wrappedValue: ChatViewModel(
                 roomId: roomId,
@@ -45,6 +48,7 @@ struct ChatView: View {
                 CustomChatHeaderView(
                     title: viewModel.roomTitle,
                     ownerUsername: viewModel.roomOwnerUsername,
+                    ownerAvatarURL: roomOwnerAvatarURL,
                     onBackTapped: {
                         viewModel.handleBackTapped()
                     },
@@ -61,6 +65,14 @@ struct ChatView: View {
                             .padding(.top, 8)
                             .padding(.bottom, 6)
 
+                        if let error = viewModel.pollSyncError {
+                            Text(error)
+                                .font(.manrope(.medium, size: 13))
+                                .foregroundColor(.red)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                        }
                         if viewModel.pollState != .none {
                             pollNotificationBar
                         }
@@ -429,7 +441,7 @@ struct ChatView: View {
     @ViewBuilder
     private var pollNotificationBar: some View {
         Button(action: {
-            if viewModel.pollState == .active && (viewModel.isCurrentUserRoomOwner || viewModel.hasVotedInActivePoll) {
+            if viewModel.pollState == .active && viewModel.hasVotedInActivePoll {
                 viewModel.showPollResultsSheet = true
             } else if viewModel.pollState == .active {
                 viewModel.showPollVoteSheet = true
@@ -440,19 +452,22 @@ struct ChatView: View {
             Group {
                 if viewModel.pollState == .active {
                     HStack(spacing: 12) {
-                        Text(pollNotificationTitle)
-                            .font(.manrope(.medium, size: 18))
-                            .foregroundColor(.white)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-
-                        Spacer()
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(viewModel.activePollQuestion)
+                                .font(.manrope(.medium, size: 16))
+                                .lineLimit(2)
+                            Text(viewModel.hasVotedInActivePoll ? "Anket Sonuçlarını Gör" : "Ankete Katıl")
+                                .font(.manrope(.bold, size: 16))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
                         Image(systemName: "checklist")
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundColor(.white)
                     }
-                    .padding(.horizontal, 34)
+                    .padding(.horizontal, 16)
                 } else {
                     HStack(spacing: 14) {
                         Image(systemName: "checkmark.circle.fill")
@@ -467,7 +482,8 @@ struct ChatView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 56)
+            .padding(.vertical, 12)
+            .frame(minHeight: 56)
             .background(Color(red: 0.60, green: 0.22, blue: 0.20))
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .overlay(
@@ -477,7 +493,7 @@ struct ChatView: View {
             .shadow(color: .black.opacity(0.35), radius: 8, x: 0, y: 4)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 46)
+        .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 8)
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -522,16 +538,6 @@ struct ChatView: View {
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
-    private var pollNotificationTitle: String {
-        if viewModel.pollState == .active {
-            let question = viewModel.activePollQuestion.trimmingCharacters(in: .whitespacesAndNewlines)
-            let normalizedQuestion = question.hasSuffix("?") ? question : "\(question)?"
-            return "\(normalizedQuestion) Ankete Katıl!"
-        }
-
-        return "Anket Sonuçlandı"
-    }
-    
     private var messageScrollView: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -589,39 +595,44 @@ struct ChatView: View {
     }
     
     private var messageInputView: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            // Metin alanı
-            TextField("Sohbet Et", text: $viewModel.currentMessageText, axis: .vertical)
-                .font(.manrope(.medium, size: 14))
-                .foregroundColor(.white)
-                .accentColor(.branding)
-                .lineLimit(1...4)
-                .onChange(of: viewModel.currentMessageText) { newValue in
-                    if newValue.count > ChatViewModel.maxMessageCharacterLimit {
-                        viewModel.currentMessageText = String(newValue.prefix(ChatViewModel.maxMessageCharacterLimit))
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 12) {
+                // Metin alanı
+                TextField("Sohbet Et", text: $viewModel.currentMessageText, axis: .vertical)
+                    .font(.manrope(.medium, size: 14))
+                    .foregroundColor(.white)
+                    .accentColor(.branding)
+                    .lineLimit(1...4)
+                    .onChange(of: viewModel.currentMessageText) { newValue in
+                        viewModel.handleTextChange(newValue)
                     }
-                    viewModel.handleTextChange(viewModel.currentMessageText)
+                    .padding(.vertical, 2)
+            
+                Spacer()
+            
+                // Gönder butonu
+                Button(action: viewModel.sendMessage) {
+                    Image("Send")
+                        .renderingMode(.template)
+                        .foregroundColor(viewModel.canSendMessage ? .white : .gray)
+                        .font(.system(size: 18))
+                        .frame(width: 28, height: 28)
                 }
-                .padding(.vertical, 2)
-            
-            Spacer()
-            
-            // Gönder butonu
-            Button(action: viewModel.sendMessage) {
-                Image("Send")
-                    .renderingMode(.template)
-                    .foregroundColor(viewModel.currentMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .gray : .white)
-                    .font(.system(size: 18))
-                    .frame(width: 28, height: 28)
+                .foregroundStyle(.white)
+                .disabled(!viewModel.canSendMessage)
+                .animation(.easeInOut, value: viewModel.currentMessageText.isEmpty)
             }
-            .foregroundStyle(.white)
-            .disabled(!viewModel.isJoinedToRoom || viewModel.showRoomEndedInfo || viewModel.currentMessageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .animation(.easeInOut, value: viewModel.currentMessageText.isEmpty)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(Color(red: 54/255, green: 54/255, blue: 54/255, opacity: 1))
+            .cornerRadius(16, corners: .allCorners)
+            if let warning = viewModel.messageLengthWarning {
+                Text("\(viewModel.currentMessageText.count)/\(ChatViewModel.maxMessageCharacterLimit) — \(warning)")
+                    .font(.manrope(.medium, size: 12))
+                    .foregroundColor(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color(red: 54/255, green: 54/255, blue: 54/255, opacity: 1))
-        .cornerRadius(16, corners: .allCorners)
         .alert(viewModel.roomActionSuccess != nil ? "İşlem tamamlandı" : (viewModel.roomActionError != nil ? "İşlem tamamlanamadı" : "Metninizi düzenleyin"), isPresented: Binding(
             get: { viewModel.messageValidationError != nil || viewModel.roomActionError != nil || viewModel.roomActionSuccess != nil },
             set: { if !$0 { viewModel.messageValidationError = nil; viewModel.roomActionError = nil; viewModel.roomActionSuccess = nil } }
@@ -714,6 +725,7 @@ struct ChatView: View {
 struct CustomChatHeaderView: View {
     let title: String
     let ownerUsername: String
+    var ownerAvatarURL: String? = nil
     var onBackTapped: () -> Void
     var onMoreButtonTapped: () -> Void
     
@@ -730,12 +742,7 @@ struct CustomChatHeaderView: View {
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 
-                Image(systemName: "person.crop.circle.fill")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 40, height: 40)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
+                ownerAvatar
                 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -775,6 +782,37 @@ struct CustomChatHeaderView: View {
         )
         
     }
+
+    @ViewBuilder
+    private var ownerAvatar: some View {
+        if let ownerAvatarURL,
+           !ownerAvatarURL.isEmpty,
+           !ownerAvatarURL.hasPrefix("person."),
+           let url = URL(string: ownerAvatarURL),
+           url.scheme != nil {
+            ReliableAsyncImage(url: url) { phase in
+                if case .success(let image) = phase {
+                    image.resizable().scaledToFill()
+                } else {
+                    defaultOwnerAvatar
+                }
+            }
+            .frame(width: 40, height: 40)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
+        } else {
+            defaultOwnerAvatar
+        }
+    }
+
+    private var defaultOwnerAvatar: some View {
+        Image(systemName: "person.crop.circle.fill")
+            .resizable()
+            .scaledToFill()
+            .frame(width: 40, height: 40)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(Color.white.opacity(0.2), lineWidth: 1))
+    }
     
 }
 
@@ -809,7 +847,7 @@ struct MessageBubble: View {
                     Color.clear
                         .frame(width: 32, height: 32)
                 } else if let avatarURL = message.authorAvatar, let url = URL(string: avatarURL) {
-                    AsyncImage(url: url) { phase in
+                    ReliableAsyncImage(url: url) { phase in
                         switch phase {
                         case .success(let image):
                             image

@@ -209,7 +209,7 @@ struct BroadcastCardView: View {
     @ViewBuilder
     private var avatarImageView: some View {
         if let url = URL(string: avatarSource), url.scheme != nil {
-            AsyncImage(url: url) { phase in
+            ReliableAsyncImage(url: url) { phase in
                 switch phase {
                 case .success(let image):
                     image
@@ -237,7 +237,7 @@ struct BroadcastCardView: View {
         GeometryReader { geometry in
             Group {
                 if let url = URL(string: coverImage), url.scheme != nil {
-                    AsyncImage(url: url) { phase in
+                    ReliableAsyncImage(url: url) { phase in
                         switch phase {
                         case .success(let image):
                             image.resizable().scaledToFill()
