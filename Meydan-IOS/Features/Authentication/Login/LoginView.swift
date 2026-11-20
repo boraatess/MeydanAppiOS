@@ -100,7 +100,7 @@ struct LoginView: View {
             }
             .ignoresSafeArea(.keyboard, edges: .bottom)
         }
-        .loadingOverlay(isPresented: $viewModel.isLoading, message: "Giriş yapılıyor…")
+        .loadingOverlay(isPresented: $viewModel.isLoading, message: viewModel.loadingMessage)
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 }

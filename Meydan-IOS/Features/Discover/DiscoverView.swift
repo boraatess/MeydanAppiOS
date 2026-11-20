@@ -12,6 +12,7 @@ fileprivate struct ItemFramePreferenceKey: @preconcurrency PreferenceKey {
 
 struct DiscoverView: View {
     @ObservedObject private var blockedUsers = BlockedUsersStore.shared
+    @ObservedObject private var pushManager = PushNotificationManager.shared
     private var visiblePosts: [DiscoverPost] {
         viewModel.filteredPosts.filter { blockedUsers.allows(userId: $0.creatorUserId, username: $0.creatorUsername) }
     }
@@ -177,6 +178,29 @@ struct DiscoverView: View {
             } message: {
                 Text(roomAccessError ?? "")
             }
+            .alert("Bildirim Açılamadı", isPresented: Binding(
+                get: { viewModel.roomNotificationError != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        viewModel.roomNotificationError = nil
+                        viewModel.shouldOpenNotificationSettings = false
+                    }
+                }
+            )) {
+                if viewModel.shouldOpenNotificationSettings {
+                    Button("Ayarları Aç") {
+                        viewModel.roomNotificationError = nil
+                        viewModel.shouldOpenNotificationSettings = false
+                        Task { await PushNotificationManager.shared.openAppNotificationSettings() }
+                    }
+                }
+                Button("Tamam", role: .cancel) {
+                    viewModel.roomNotificationError = nil
+                    viewModel.shouldOpenNotificationSettings = false
+                }
+            } message: {
+                Text(viewModel.roomNotificationError ?? "")
+            }
             .fullScreenCover(item: $chatDestination) { destination in
                 ChatView(
                     roomId: destination.roomId,
@@ -341,6 +365,10 @@ struct DiscoverView: View {
                                 selectedPost = post
                                 openChatIfPossible(ChatDestination(post: post))
                             },
+                            isNotificationSubscribed: pushManager.isSubscribedToRoom(post.roomId),
+                            onNotificationTap: {
+                                viewModel.toggleRoomNotification(roomId: post.roomId)
+                            },
                             onOptionsTap: {
                                 selectedPost = post
                                 withAnimation { showOptions = true }
@@ -404,6 +432,8 @@ struct DiscoverCardContent: View {
     let post: DiscoverPost
     let onProfileTap: () -> Void
     let onJoinTap: () -> Void
+    let isNotificationSubscribed: Bool
+    let onNotificationTap: () -> Void
     let onOptionsTap: () -> Void
     
     private var coverPlaceholder: some View {
@@ -458,9 +488,9 @@ struct DiscoverCardContent: View {
             HStack {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(Color.red)
+                        .fill(post.isLive ? Color.red : Color.yellow)
                         .frame(width: 16, height: 16)
-                    Text("Yayında")
+                    Text(post.statusLabel)
                         .font(.manrope(.bold, size: 14))
                         .foregroundColor(.white)
                 }
@@ -471,11 +501,13 @@ struct DiscoverCardContent: View {
                 
                 Spacer()
                 
-                HStack(spacing: 4) {
-                    LiveViewerCountBadge(
-                        roomId: post.roomId,
-                        initialCount: post.viewersCount
-                    )
+                if post.isLive {
+                    HStack(spacing: 4) {
+                        LiveViewerCountBadge(
+                            roomId: post.roomId,
+                            initialCount: post.viewersCount
+                        )
+                    }
                 }
                 
                 Button(action: onOptionsTap) {
@@ -543,18 +575,48 @@ struct DiscoverCardContent: View {
                 .buttonStyle(.plain)
                 .padding(.horizontal, 16)
                 
-                Button(action: onJoinTap) {
-                    Text("Sohbete Katıl")
-                        .font(.manrope(.bold, size: 16))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
-                        .background(Color.branding)
+                if post.isLive {
+                    Button(action: onJoinTap) {
+                        Text("Sohbete Katıl")
+                            .font(.manrope(.bold, size: 16))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background(Color.branding)
+                            .cornerRadius(16)
+                    }
+                    .buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                    .padding(.horizontal, 16)
+                } else if post.isPlanned {
+                    HStack(spacing: 12) {
+                        HStack {
+                            Text(post.scheduledText.isEmpty ? "Tarih belirtilmedi" : post.scheduledText)
+                                .font(.manrope(.bold, size: 14))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 56)
+                        }
+                        .background(Color(hex: "1B1B1B"))
                         .cornerRadius(16)
+
+                        Button(action: onNotificationTap) {
+                            Image(systemName: isNotificationSubscribed ? "bell.fill" : "bell")
+                                .font(.system(size: 20, weight: .semibold))
+                                .foregroundColor(.white)
+                                .frame(width: 56, height: 56)
+                                .background(Color(hex: "1B1B1B"))
+                                .clipShape(RoundedRectangle(cornerRadius: 18))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 18)
+                                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .contentShape(Rectangle())
+                        .accessibilityLabel(isNotificationSubscribed ? "Yayın hatırlatıcısını kapat" : "Yayın başlayınca bildir")
+                    }
+                    .padding(.horizontal, 16)
                 }
-                .buttonStyle(.plain)
-                .contentShape(Rectangle())
-                .padding(.horizontal, 16)
                 
             }
             .padding(8)

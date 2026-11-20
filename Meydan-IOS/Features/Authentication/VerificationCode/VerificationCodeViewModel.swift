@@ -7,7 +7,7 @@ extension Notification.Name {
 
 @MainActor
 class VerificationCodeViewModel: ObservableObject {
-    enum Mode {
+    enum Mode: Equatable {
         case resetPassword
         case activateAccount
         case emailUpdate
@@ -33,6 +33,15 @@ class VerificationCodeViewModel: ObservableObject {
     let userId: String?
     let password: String? // Added for emailUpdate
     let mode: Mode
+
+    var isCodeLengthValid: Bool {
+        switch mode {
+        case .resetPassword:
+            return code.count == 4
+        case .activateAccount, .emailUpdate:
+            return code.count == 4 || code.count == 6
+        }
+    }
     
     init(email: String, userId: String? = nil, password: String? = nil, mode: Mode = .activateAccount, authFlowState: AuthenticationFlowState, authService: AuthServiceProtocol = AuthService()) {
         self.email = email
@@ -49,9 +58,11 @@ class VerificationCodeViewModel: ObservableObject {
         isLoading = true
         errorMessage = nil
 
-        guard code.count == 4 else {
+        guard isCodeLengthValid else {
             isLoading = false
-            errorMessage = "Lütfen 4 haneli kodu giriniz."
+            errorMessage = mode == .resetPassword
+                ? "Lütfen e-postadaki 4 haneli kodu eksiksiz giriniz."
+                : "Lütfen e-postadaki 4 veya 6 haneli kodu eksiksiz giriniz."
             return
         }
 

@@ -2,6 +2,35 @@ import Foundation
 import AuthenticationServices
 @preconcurrency import GoogleSignIn
 import FirebaseAuth
+import UIKit
+
+@MainActor
+enum AuthPresentation {
+    static func topViewController() -> UIViewController? {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive }),
+              let root = scene.windows.first(where: \.isKeyWindow)?.rootViewController else {
+            return nil
+        }
+        return topViewController(from: root)
+    }
+
+    private static func topViewController(from controller: UIViewController) -> UIViewController {
+        if let presented = controller.presentedViewController {
+            return topViewController(from: presented)
+        }
+        if let navigation = controller as? UINavigationController,
+           let visible = navigation.visibleViewController {
+            return topViewController(from: visible)
+        }
+        if let tabBar = controller as? UITabBarController,
+           let selected = tabBar.selectedViewController {
+            return topViewController(from: selected)
+        }
+        return controller
+    }
+}
 
 @MainActor
 class LoginViewModel: ObservableObject {
@@ -16,6 +45,7 @@ class LoginViewModel: ObservableObject {
 
     // Durum yönetimi
     @Published var isLoading = false
+    @Published var loadingMessage = "Giriş yapılıyor…"
     @Published var isLoggedIn: Bool = false
 
     private let authService: AuthServiceProtocol
@@ -36,6 +66,8 @@ class LoginViewModel: ObservableObject {
     }
 
     func login() async {
+        guard !isLoading else { return }
+        loadingMessage = "Giriş yapılıyor…"
         clearErrors()
         var hasClientError = false
 
@@ -59,6 +91,7 @@ class LoginViewModel: ObservableObject {
         if hasClientError { return }
 
         isLoading = true
+        defer { isLoading = false }
 
         do {
             let request = LoginRequest(identifier: credential, password: password)
@@ -68,7 +101,6 @@ class LoginViewModel: ObservableObject {
             if let isVerified = response.emailVerified, isVerified == false {
                 if let token = response.token, !token.isEmpty { try TokenStorage.shared.save(accessToken: token, refreshToken: response.refreshToken) }
                 navigateToMailVerification(email: response.user?.email)
-                isLoading = false
                 return
             }
 
@@ -81,31 +113,30 @@ class LoginViewModel: ObservableObject {
                 // Email doğrulanmamış mesajı yakala ve OTP ekranına yönlendir
                 if lowerMessage.contains("verify") || lowerMessage.contains("aktivasyon") || lowerMessage.contains("doğrula") {
                     navigateToMailVerification()
-                } else if lowerMessage.contains("password") || lowerMessage.contains("parola") || lowerMessage.contains("şifre") {
-                    passwordError = message
+                } else if lowerMessage.contains("password") || lowerMessage.contains("parola") || lowerMessage.contains("şifre") || lowerMessage.contains("credential") || lowerMessage.contains("invalid login") {
+                    passwordError = "E-posta veya parola hatalı."
                 } else if lowerMessage.contains("user") || lowerMessage.contains("kullanıcı") || lowerMessage.contains("email") {
-                    credentialError = message
+                    credentialError = "Giriş bilgileri doğrulanamadı. Lütfen bilgilerinizi kontrol edin."
                 } else {
-                    generalErrorMessage = message
+                    generalErrorMessage = "Giriş yapılamadı. Lütfen bilgilerinizi kontrol edip tekrar deneyin."
                 }
             } else {
-                generalErrorMessage = error.localizedDescription
+                generalErrorMessage = "Giriş sırasında bir sorun oluştu. Lütfen tekrar deneyin."
             }
         } catch {
-            generalErrorMessage = "Beklenmedik bir hata oluştu: \(error.localizedDescription)"
+            generalErrorMessage = "Giriş sırasında bir sorun oluştu. Lütfen tekrar deneyin."
         }
-
-        isLoading = false
     }
 
     // MARK: - Social Login Actions (Tetikleyiciler)
     func signInWithGoogle() async {
+        guard !isLoading else { return }
         isLoading = true
+        loadingMessage = "Google ile giriş yapılıyor…"
         clearErrors()
 
         do {
-            guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                  let rootViewController = windowScene.windows.first?.rootViewController else {
+            guard let rootViewController = AuthPresentation.topViewController() else {
                 throw NetworkError.unknown(URLError(.cannotFindHost))
             }
 
@@ -123,21 +154,24 @@ class LoginViewModel: ObservableObject {
             )
            _ = try await Auth.auth().signIn(with: credential)
             */
-            print("google id token : \(googleIdToken)")
-            
             #if DEBUG
             print("DEBUG: [SOCIAL AUTH] provider=google, tokenSource=google")
             #endif
             await sendSocialTokenToBackend(provider: "google", idToken: googleIdToken)
 
         } catch {
-            generalErrorMessage = "Google girişi başarısız: \(error.localizedDescription)"
+            let message = error.localizedDescription.lowercased()
+            if !message.contains("cancel") && !message.contains("iptal") {
+                generalErrorMessage = "Google ile giriş yapılamadı. Lütfen tekrar deneyin."
+            }
             isLoading = false
         }
     }
 
     func signInWithApple() async {
+        guard !isLoading else { return }
         isLoading = true
+        loadingMessage = "Apple ile giriş yapılıyor…"
         clearErrors()
 
         appleSignInCoordinator = AppleSignInCoordinator()
@@ -184,7 +218,9 @@ class LoginViewModel: ObservableObject {
 
         let backendProvider = provider.trimmingCharacters(in: .whitespacesAndNewlines)
         let request = SocialLoginRequest(idToken: idToken, provider: backendProvider, fullName: fullName)
-        print("social request : \(request)")
+        #if DEBUG
+        print("DEBUG: [SOCIAL AUTH] request provider=\(backendProvider)")
+        #endif
 
         do {
             let response = try await authService.socialLogin(request: request)
@@ -208,7 +244,7 @@ class LoginViewModel: ObservableObject {
                 generalErrorMessage = "Bir şeyler ters gitti. Lütfen tekrar deneyin."
             }
         } catch {
-            generalErrorMessage = "Sunucu hatası: \(error.localizedDescription)"
+            generalErrorMessage = "Giriş sırasında bir sorun oluştu. Lütfen tekrar deneyin."
         }
 
         isLoading = false
@@ -216,13 +252,14 @@ class LoginViewModel: ObservableObject {
 
     private func handleSuccess(response: LoginResponse, preserveFirebaseSession: Bool = false) async throws {
         guard let token = response.token, !token.isEmpty else {
-            generalErrorMessage = response.message ?? "Giriş yanıtında oturum bilgisi bulunamadı."
+            generalErrorMessage = "Giriş tamamlanamadı. Lütfen tekrar deneyin."
             isLoggedIn = false
             return
         }
 
         try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken, preserveExistingSession: preserveFirebaseSession)
         try authManager.login(token: token, refreshToken: response.refreshToken)
+        isLoading = false
         print("Giriş başarılı: \(response.message ?? "")")
         isLoggedIn = true
     }

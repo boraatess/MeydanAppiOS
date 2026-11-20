@@ -166,16 +166,53 @@ struct VerifyResetCodeRequest: Codable {
     let code: String
 }
 
-struct VerifyResetCodeResponse: Codable {
+struct VerifyResetCodeResponse: Decodable {
     let status: String?
     let success: Bool?
     let message: String?
     let resetToken: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case status, success, message, resetToken, reset_token, token, data
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let data = try? container.decode(VerifyResetCodePayload.self, forKey: .data)
+        status = try container.decodeIfPresent(String.self, forKey: .status) ?? data?.status
+        success = try container.decodeIfPresent(Bool.self, forKey: .success) ?? data?.success
+        message = try container.decodeIfPresent(String.self, forKey: .message) ?? data?.message
+        resetToken = try container.decodeIfPresent(String.self, forKey: .resetToken)
+            ?? container.decodeIfPresent(String.self, forKey: .reset_token)
+            ?? container.decodeIfPresent(String.self, forKey: .token)
+            ?? data?.resetToken
+    }
     
     var isSuccess: Bool {
         if let success = success { return success }
-        if let status = status { return status.lowercased() == "ok" }
+        if let status = status {
+            return ["ok", "success", "verified", "confirmed"].contains(status.lowercased())
+        }
         return false
+    }
+}
+
+private struct VerifyResetCodePayload: Decodable {
+    let status: String?
+    let success: Bool?
+    let message: String?
+    let resetToken: String?
+
+    private enum CodingKeys: String, CodingKey { case status, success, message, resetToken, reset_token, token }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        status = try container.decodeIfPresent(String.self, forKey: .status)
+        success = try container.decodeIfPresent(Bool.self, forKey: .success)
+        message = try container.decodeIfPresent(String.self, forKey: .message)
+        resetToken = try container.decodeIfPresent(String.self, forKey: .resetToken)
+            ?? container.decodeIfPresent(String.self, forKey: .reset_token)
+            ?? container.decodeIfPresent(String.self, forKey: .token)
     }
 }
 

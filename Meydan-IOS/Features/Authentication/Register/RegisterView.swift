@@ -5,7 +5,6 @@ struct RegisterView: View {
     @StateObject var viewModel: RegisterViewModel
     var onShowLogin: () -> Void
     
-    @State private var showNextAfterLogin = false
     @State private var showAgreementView = false
     
     var body: some View {
@@ -132,20 +131,10 @@ struct RegisterView: View {
                 onShowLogin()
             }
         }
-        // Sosyal giriş başarılı olduğunda bir view göstermek istiyorsanız burada gerçek bir View döndür
-        .fullScreenCover(isPresented: $showNextAfterLogin) {
-            EmptyView()
-        }
         .sheet(isPresented: $showAgreementView) {
             UserAgreementView()
         }
-        // Sosyal giriş state değişimini dinle
-        .onChange(of: viewModel.isLoggedIn) { newValue in
-            if newValue {
-                showNextAfterLogin = true
-            }
-        }
-        .loadingOverlay(isPresented: $viewModel.isLoading, message: "Kayıt yapılıyor…")
+        .loadingOverlay(isPresented: $viewModel.isLoading, message: viewModel.loadingMessage)
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 }

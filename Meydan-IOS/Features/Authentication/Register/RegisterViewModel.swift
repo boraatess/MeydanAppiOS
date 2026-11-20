@@ -2,6 +2,7 @@ import Foundation
 import AuthenticationServices
 @preconcurrency import GoogleSignIn
 import FirebaseAuth
+import UIKit
 
 @MainActor
 class RegisterViewModel: ObservableObject {
@@ -25,8 +26,8 @@ class RegisterViewModel: ObservableObject {
     
     // State Properties
     @Published var isLoading = false
+    @Published var loadingMessage = "Kayıt yapılıyor…"
     @Published var isRegistered = false
-    @Published var isLoggedIn = false
     
     // Dependencies
     private var authManager: AuthenticationManager
@@ -132,12 +133,13 @@ class RegisterViewModel: ObservableObject {
     
     // MARK: - Social Login Actions (Tetikleyiciler)
     func signInWithGoogle() async {
+        guard !isLoading else { return }
         isLoading = true
+        loadingMessage = "Google ile devam ediliyor…"
         clearErrors()
         
         do {
-            guard let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-                  let rootViewController = windowScene.windows.first?.rootViewController else {
+            guard let rootViewController = AuthPresentation.topViewController() else {
                 throw NetworkError.unknown(URLError(.cannotFindHost))
             }
             
@@ -146,6 +148,7 @@ class RegisterViewModel: ObservableObject {
             guard let googleIdToken = result.user.idToken?.tokenString, !googleIdToken.isEmpty else {
                 throw NetworkError.serverError(message: "Google ID Token alınamadı.")
             }
+            email = result.user.profile?.email ?? email
 
             /*
             // Firebase'e sign-in yap
@@ -156,21 +159,24 @@ class RegisterViewModel: ObservableObject {
            _ = try await Auth.auth().signIn(with: credential)
             */
             
-            print("google id token : \(googleIdToken)")
-            
             #if DEBUG
             print("DEBUG: [SOCIAL AUTH] provider=google, tokenSource=google")
             #endif
             await sendSocialTokenToBackend(provider: "google", idToken: googleIdToken)
             
         } catch {
-            generalErrorMessage = "Google girişi başarısız: \(error.localizedDescription)"
+            let message = error.localizedDescription.lowercased()
+            if !message.contains("cancel") && !message.contains("iptal") {
+                generalErrorMessage = "Google ile devam edilemedi. Lütfen tekrar deneyin."
+            }
             isLoading = false
         }
     }
     
     func signInWithApple() async {
+        guard !isLoading else { return }
         isLoading = true
+        loadingMessage = "Apple ile devam ediliyor…"
         generalErrorMessage = nil
         appleSignInCoordinator = AppleSignInCoordinator()
         
@@ -218,40 +224,40 @@ class RegisterViewModel: ObservableObject {
         let request = SocialLoginRequest(idToken: idToken, provider: backendProvider, fullName: fullName)
         do {
             let response = try await authService.socialLogin(request: request)
+            if response.emailVerified == false {
+                let verifiedEmail = response.user?.email?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                if !verifiedEmail.isEmpty {
+                    authFlowState.navigate(to: .activationOTP(email: verifiedEmail))
+                } else {
+                    generalErrorMessage = "E-posta doğrulaması gerekiyor. Lütfen e-posta adresinizle giriş yapın."
+                }
+                isLoading = false
+                return
+            }
             if let token = response.token {
                 try await FirebaseAuthSessionManager.signInIfNeeded(withCustomToken: response.firebaseToken, preserveExistingSession: provider == "google")
                 try authManager.login(token: token, refreshToken: response.refreshToken)
-                isLoggedIn = true
-                do {
-                    let me = try await AuthService().getMe()
-                    let user = me.user
-                    let isConfirmed = user.confirmed ?? false
-                    let hobbies = user.profile?.hobbies ?? []
-                    let hasHobbies = !hobbies.isEmpty
-                    if !isConfirmed {
-                        authFlowState.navigate(to: .activationOTP(email: email))
-                    } else if !hasHobbies {
-                        appFlowState.navigate(to: .interests)
-                    } else {
-                        appFlowState.navigate(to: .main)
-                    }
-                } catch {
-                    authFlowState.navigate(to: .activationOTP(email: email))
-                }
+                appFlowState.navigate(to: .main)
+                isLoading = false
             } else {
                 generalErrorMessage = "Sosyal giriş başarısız. Lütfen tekrar deneyin."
             }
         } catch let error as NetworkError {
             let lower = error.localizedDescription.lowercased()
             if lower.contains("verify") || lower.contains("aktivasyon") || lower.contains("doğrula") {
-                authFlowState.navigate(to: .activationOTP(email: email))
+                let verifiedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+                if verifiedEmail.isEmpty {
+                    generalErrorMessage = "Hesabınız doğrulanamadı. Lütfen tekrar deneyin."
+                } else {
+                    authFlowState.navigate(to: .activationOTP(email: verifiedEmail))
+                }
             } else if lower.contains("token") || lower.contains("firebase") || lower.contains("apple") || lower.contains("google") || lower.contains("401") {
                 generalErrorMessage = "Sosyal giriş başarısız. Lütfen tekrar deneyin."
             } else {
                 generalErrorMessage = "Bir şeyler ters gitti. Lütfen tekrar deneyin."
             }
         } catch {
-            generalErrorMessage = "Sunucu hatası: \(error.localizedDescription)"
+            generalErrorMessage = "Giriş sırasında bir sorun oluştu. Lütfen tekrar deneyin."
         }
         isLoading = false
     }

@@ -45,6 +45,10 @@ class ResetPasswordViewModel: ObservableObject {
     }
     
     func resetPassword() async {
+        guard !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            errorMessage = "Kod doğrulaması geçersiz veya süresi dolmuş. Lütfen yeni bir kod isteyin."
+            return
+        }
         guard !newPassword.isEmpty else {
             errorMessage = "Lütfen yeni bir parola girin."
             return

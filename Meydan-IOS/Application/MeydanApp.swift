@@ -83,6 +83,9 @@ struct MeydanApp: App {
             }
             .onChange(of: authManager.isAuthenticated) { isAuth in
                 if isAuth {
+                    if appFlowState.route == .auth || appFlowState.route == .onboarding {
+                        appFlowState.navigate(to: .main)
+                    }
                     Task { await runBootstrap() }
                 } else {
                     TokenStorage.shared.clear()

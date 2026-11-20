@@ -20,20 +20,19 @@ struct VerificationCodeView: View {
                 
                 // Başlık ve Açıklama
                 Text(viewModel.mode == .resetPassword
-                     ? "E-Posta doğrulama kodunu almak için lütfen e- posta adresinizi yazınız."
+                     ? "E-posta adresinize gönderilen parola sıfırlama kodunu girin."
                      : "Doğrulama kodunu e-posta adresine gönderdik. Lütfen e-postanı kontrol ederek kodu aşağıya gir.")
                     .font(.manrope(.medium, size: 16))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
                 
-                // 4 Haneli Kod Giriş Alanı
-                OTPCodeField(code: $viewModel.code, length: 4, isEnabled: !viewModel.timerExpired)
-                    .onChange(of: viewModel.code) { newCode in
-                        if newCode.count == 4 {
-                            Task { await viewModel.checkVerificationStatus() }
-                        }
-                    }
+                // Dört veya altı haneli kod giriş alanı
+                OTPCodeField(
+                    code: $viewModel.code,
+                    length: viewModel.mode == .resetPassword ? 4 : 6,
+                    isEnabled: !viewModel.timerExpired
+                )
                     .onChange(of: viewModel.verificationSucceeded) { succeeded in
                         if succeeded && viewModel.mode == .emailUpdate {
                             presentationMode.wrappedValue.dismiss()
@@ -44,7 +43,7 @@ struct VerificationCodeView: View {
                 PrimaryButton(
                     title: "Kodu Onayla",
                     isLoading: viewModel.isLoading,
-                    isDisabled: viewModel.code.count != 4 || viewModel.timerExpired
+                    isDisabled: !viewModel.isCodeLengthValid || viewModel.timerExpired
                 ) {
                     Task { await viewModel.checkVerificationStatus() }
                 }
@@ -152,16 +151,12 @@ struct OTPCodeField: View {
                 .submitLabel(.done)
                 .onSubmit { isFocused = false }
                 .onChange(of: code) { newValue in
-                    // Sadece rakam, maksimum length
-                    let filtered = newValue.filter { $0.isNumber }
+                    // ASCII rakamlar, maksimum desteklenen kod uzunluğu
+                    let filtered = newValue.filter { $0 >= "0" && $0 <= "9" }
                     if filtered.count > length {
                         code = String(filtered.prefix(length))
                     } else {
                         code = filtered
-                    }
-                    // 4 haneye ulaşınca klavyeyi kapat
-                    if code.count == length {
-                        isFocused = false
                     }
                 }
                 .frame(width: 0, height: 0)

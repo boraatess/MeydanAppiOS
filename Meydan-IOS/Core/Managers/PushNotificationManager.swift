@@ -55,8 +55,16 @@ final class PushNotificationManager: ObservableObject {
             }
             UIApplication.shared.registerForRemoteNotifications()
             // FCM needs the APNs token. The delegate resumes registration when it arrives.
-            guard Messaging.messaging().apnsToken != nil else { return }
+            guard Messaging.messaging().apnsToken != nil else {
+                #if DEBUG
+                print("DEBUG: Push registration waiting for APNs device token.")
+                #endif
+                return
+            }
             fcmToken = try await Messaging.messaging().token()
+            #if DEBUG
+            print("DEBUG: FCM token available; syncing registration with backend.")
+            #endif
             await syncTokenWithBackend()
         } catch {
             print("DEBUG: Bildirim kaydı tamamlanamadı: \(error.localizedDescription)")
@@ -72,8 +80,18 @@ final class PushNotificationManager: ObservableObject {
     }
 
     func syncTokenWithBackend() async {
-        guard let token = fcmToken,
-              TokenStorage.shared.token != nil else { return }
+        guard let token = fcmToken, !token.isEmpty else {
+            #if DEBUG
+            print("DEBUG: FCM token sync skipped; token is unavailable.")
+            #endif
+            return
+        }
+        guard TokenStorage.shared.token != nil else {
+            #if DEBUG
+            print("DEBUG: FCM token sync skipped; user session is unavailable.")
+            #endif
+            return
+        }
 
         do {
             let request = FCMSubscribeRequest(fcmToken: token)
@@ -141,6 +159,9 @@ final class PushNotificationManager: ObservableObject {
         notificationCenterEnabled = settings.notificationCenterSetting == .enabled
         soundsEnabled = settings.soundSetting == .enabled
         badgesEnabled = settings.badgeSetting == .enabled
+        #if DEBUG
+        print("DEBUG: Push settings authorization=\(settings.authorizationStatus.rawValue), alerts=\(alertsEnabled), lockScreen=\(lockScreenEnabled), notificationCenter=\(notificationCenterEnabled), apnsToken=\(Messaging.messaging().apnsToken == nil ? "missing" : "present"), fcmToken=\(fcmToken == nil ? "missing" : "present")")
+        #endif
     }
 
     private func validateRoomSubscription(_ response: NotificationActionResponse) throws {

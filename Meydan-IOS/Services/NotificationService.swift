@@ -99,15 +99,10 @@ final class NotificationService: NotificationServiceProtocol {
             request
                 .validate()
                 .responseData { response in
-                    if let data = response.data, let body = String(data: data, encoding: .utf8) {
-                        print("DEBUG: Response Code: \(response.response?.statusCode ?? 0)")
-                        print("DEBUG: Response Body: \(body)")
-                    }
+                    print("DEBUG: Notification service response code: \(response.response?.statusCode ?? 0)")
 
                     switch response.result {
                     case .success(let data):
-                        print("response is : \(data)")
-                        
                         do {
                             let decoded = try JSONDecoder().decode(T.self, from: data)
                             continuation.resume(returning: decoded)
@@ -132,12 +127,12 @@ final class NotificationService: NotificationServiceProtocol {
             return
         }
 
-        do {
-            let data = try JSONEncoder().encode(parameters)
-            let body = String(data: data, encoding: .utf8) ?? "<non-utf8 body>"
-            print("DEBUG: Request Body: \(body)")
-        } catch {
-            print("DEBUG: Request Body Encode Error: \(error.localizedDescription)")
+        if parameters is FCMSubscribeRequest {
+            print("DEBUG: Request Body: {fcmToken: <redacted>}")
+        } else if parameters is RoomNotificationRequest {
+            print("DEBUG: Request Body: {fcmToken: <redacted>, roomId: <present>}")
+        } else {
+            print("DEBUG: Request Body: <encoded parameters omitted>")
         }
     }
 

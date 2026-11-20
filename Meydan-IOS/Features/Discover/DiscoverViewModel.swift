@@ -11,9 +11,23 @@ struct DiscoverPost: Identifiable, Equatable {
     let creatorUsername: String
     let creatorImageName: String
     let viewersCount: Int
+    let status: Int
+    let scheduledText: String
     let isVerified: Bool
     let categoryId: String?
     let categoryName: String?
+
+    var isLive: Bool { status == 1 }
+    var isPlanned: Bool { status == 0 }
+
+    var statusLabel: String {
+        switch status {
+        case 1: return "Yayında"
+        case 0: return "Planlandı"
+        case 2: return "Sona Erdi"
+        default: return "Durum bilinmiyor"
+        }
+    }
 
     init(
         roomId: String,
@@ -25,6 +39,8 @@ struct DiscoverPost: Identifiable, Equatable {
         creatorUsername: String,
         creatorImageName: String,
         viewersCount: Int,
+        status: Int = 1,
+        scheduledText: String = "",
         isVerified: Bool,
         categoryId: String? = nil,
         categoryName: String? = nil
@@ -38,6 +54,8 @@ struct DiscoverPost: Identifiable, Equatable {
         self.creatorUsername = creatorUsername
         self.creatorImageName = creatorImageName
         self.viewersCount = viewersCount
+        self.status = status
+        self.scheduledText = scheduledText
         self.isVerified = isVerified
         self.categoryId = categoryId
         self.categoryName = categoryName
@@ -60,6 +78,8 @@ class DiscoverViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var shareURL: URL? = nil
     @Published var showShareSheet = false
+    @Published var roomNotificationError: String?
+    @Published var shouldOpenNotificationSettings = false
 
     var filteredPosts: [DiscoverPost] {
         guard let selectedCategory else {
@@ -101,6 +121,18 @@ class DiscoverViewModel: ObservableObject {
     private let limit = 20
     private let cacheKey = "discover.data"
     private let cacheTTL: TimeInterval = 120
+    private let iso8601Formatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+    private let fallbackISO8601Formatter = ISO8601DateFormatter()
+    private let scheduleDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "tr_TR")
+        formatter.dateFormat = "dd.MM.yy HH:mm"
+        return formatter
+    }()
     
     init(roomService: RoomServiceProtocol = RoomService.shared,
          hobbiesService: HobbiesServiceProtocol = HobbiesService(baseURL: AppConfig.apiBaseURL)) {
@@ -130,6 +162,31 @@ class DiscoverViewModel: ObservableObject {
     
     func fetchExploreData() {
         Task { await refreshExploreData(force: false) }
+    }
+
+    func toggleRoomNotification(roomId: String) {
+        roomNotificationError = nil
+        shouldOpenNotificationSettings = false
+        Task {
+            let pushManager = PushNotificationManager.shared
+            await pushManager.requestPermissionAndRegister(openSettingsIfDenied: true)
+            guard pushManager.permissionGranted else {
+                roomNotificationError = "Bildirim izni kapalı. Ayarlar'dan Meydan bildirimlerine izin verin."
+                shouldOpenNotificationSettings = true
+                return
+            }
+
+            do {
+                let wasSubscribed = pushManager.isSubscribedToRoom(roomId)
+                try await pushManager.toggleRoomSubscription(roomId: roomId)
+                if !wasSubscribed, let hint = pushManager.lockScreenNotificationHint {
+                    roomNotificationError = hint
+                    shouldOpenNotificationSettings = true
+                }
+            } catch {
+                roomNotificationError = error.localizedDescription
+            }
+        }
     }
 
     func refreshExploreData(force: Bool = true) async {
@@ -180,6 +237,10 @@ class DiscoverViewModel: ObservableObject {
                     let creatorUsername = !apiRoom.host.username.isEmpty ? "@" + apiRoom.host.username : "@unknown"
                     let creatorAvatar = apiRoom.host.profileAvatar ?? ""
                     let roomImage = apiRoom.coverImage ?? apiRoom.image ?? ""
+                    let scheduledDate = apiRoom.date.flatMap {
+                        iso8601Formatter.date(from: $0) ?? fallbackISO8601Formatter.date(from: $0)
+                    }
+                    let scheduledText = scheduledDate.map(scheduleDateFormatter.string(from:)) ?? ""
 
                     let viewers = 0
 
@@ -193,6 +254,8 @@ class DiscoverViewModel: ObservableObject {
                         creatorUsername: creatorUsername,
                         creatorImageName: creatorAvatar,
                         viewersCount: viewers,
+                        status: apiRoom.status,
+                        scheduledText: scheduledText,
                         isVerified: true,
                         categoryId: apiRoom.category?._id,
                         categoryName: apiRoom.category?.name

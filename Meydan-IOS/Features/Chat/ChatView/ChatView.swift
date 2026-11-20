@@ -85,6 +85,16 @@ struct ChatView: View {
                             VStack(spacing: 0) {
                                 messageScrollView
 
+                                if viewModel.showMentionList {
+                                    HStack {
+                                        mentionListView
+                                        Spacer(minLength: 0)
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.bottom, 8)
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                                }
+
                                 messageInputView
                                     .padding(.horizontal, 16)
                             }
@@ -645,12 +655,6 @@ struct ChatView: View {
         } message: {
             Text(viewModel.roomActionError ?? viewModel.messageValidationError ?? viewModel.roomActionSuccess ?? "")
         }
-        .overlay(alignment: .bottomLeading) {
-            if viewModel.showMentionList {
-                mentionListView
-                    .offset(y: -220)
-            }
-        }
     }
 
     @ViewBuilder
@@ -676,7 +680,7 @@ struct ChatView: View {
                                 
                                 Text("@\(username)")
                                     .font(.manrope(.medium, size: 14))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.yellow)
                                 
                                 Spacer()
                             }
@@ -828,6 +832,21 @@ struct CustomChatHeaderView: View {
  
  */
 
+private func highlightedMentions(in text: String) -> AttributedString {
+    var attributed = AttributedString(text)
+    attributed.foregroundColor = .white
+    guard let regex = try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}_])@[\\p{L}\\p{N}_.]+") else {
+        return attributed
+    }
+
+    let fullRange = NSRange(text.startIndex..<text.endIndex, in: text)
+    for match in regex.matches(in: text, range: fullRange) {
+        guard let range = Range(match.range, in: attributed) else { continue }
+        attributed[range].foregroundColor = .yellow
+    }
+    return attributed
+}
+
 // MARK: - Message Bubble View
 
 struct MessageBubble: View {
@@ -876,9 +895,8 @@ struct MessageBubble: View {
                     usernameView(author)
                 }
 
-                Text(message.text)
+                Text(highlightedMentions(in: message.text))
                     .font(.manrope(.medium, size: 14))
-                    .foregroundColor(.white)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 14)
