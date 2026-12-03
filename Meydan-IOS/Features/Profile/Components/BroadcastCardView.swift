@@ -43,9 +43,9 @@ struct BroadcastCardView: View {
                     if case .scheduled(let item) = broadcast {
                         HStack(spacing: 8) {
                             Circle()
-                                .fill(item.isLive ? Color.branding : Color(red: 0.94, green: 0.77, blue: 0.44)) // Sarımsı oval nokta
+                                .fill(statusColor(for: item.lifecycleStatus))
                                 .frame(width: 20, height: 20)
-                            Text(item.isLive ? "Yayında" : "Planlandı")
+                            Text(item.lifecycleStatus.displayTitle)
                                 .font(.manrope(.semiBold, size: 16))
                                 .foregroundColor(.white)
                         }
@@ -164,8 +164,23 @@ struct BroadcastCardView: View {
     
     private var bottomText: String {
         switch broadcast {
-        case .scheduled(let b): return b.isLive ? "Yayında" : "\(b.date) \(b.time)"
+        case .scheduled(let b):
+            switch b.lifecycleStatus {
+            case .planned: return "\(b.date) \(b.time)"
+            case .live: return "Yayında"
+            case .closing: return "Kapandı"
+            case .ended: return "Sonlandı"
+            case .unknown: return "Durum bilinmiyor"
+            }
         case .past: return "Geçmiş Yayın"
+        }
+    }
+
+    private func statusColor(for status: RoomLifecycleStatus) -> Color {
+        switch status {
+        case .planned: return Color(red: 0.94, green: 0.77, blue: 0.44)
+        case .live: return .branding
+        case .closing, .ended, .unknown: return .gray
         }
     }
     

@@ -139,7 +139,7 @@ struct RegisterView: View {
     }
 }
 
-private struct AgreementAcceptanceRow: View {
+struct AgreementAcceptanceRow: View {
     @Binding var isAccepted: Bool
     let errorMessage: String?
     let onAgreementTap: () -> Void
@@ -192,7 +192,7 @@ private struct AgreementAcceptanceRow: View {
     }
 }
 
-private struct UserAgreementView: View {
+struct UserAgreementView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

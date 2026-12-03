@@ -19,15 +19,9 @@ struct DiscoverPost: Identifiable, Equatable {
 
     var isLive: Bool { status == 1 }
     var isPlanned: Bool { status == 0 }
+    var lifecycleStatus: RoomLifecycleStatus { RoomLifecycleStatus(code: status) }
 
-    var statusLabel: String {
-        switch status {
-        case 1: return "Yayında"
-        case 0: return "Planlandı"
-        case 2: return "Sona Erdi"
-        default: return "Durum bilinmiyor"
-        }
-    }
+    var statusLabel: String { lifecycleStatus.displayTitle }
 
     init(
         roomId: String,

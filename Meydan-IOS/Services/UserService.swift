@@ -20,7 +20,7 @@ enum FileType: String {
 protocol UserServiceProtocol {
     func getMe() async throws -> MeResponse
     func updateBirthDate(request: UpdateBirthDateRequest) async throws -> Empty
-    func updateProfile(request: UpdateProfileRequest) async throws -> Empty
+    func updateProfile(request: UpdateProfileRequest) async throws -> MeResponse
     func uploadProfileImage( imageData: Data, fileName: FileType, mimeType: String, fieldName: String, endpointPath: String ) async throws -> String
     func checkPassword(request: CheckPasswordRequest) async throws -> CheckPasswordResponse
     func setPassword(request: SetPasswordRequest) async throws -> Empty
@@ -156,11 +156,17 @@ class UserService: UserServiceProtocol {
     }
 
     func getMe() async throws -> MeResponse {
+        guard let token = TokenStorage.shared.token, !token.isEmpty else {
+            throw NetworkError.serverError(message: "Oturum açmanız gerekiyor.")
+        }
         let url = "\(baseURL)/user/me"
         return try await performRequest(url: url, method: .get)
     }
     
     func getBlockedUsers() async throws -> BlockedUsersResponse {
+        guard let token = TokenStorage.shared.token, !token.isEmpty else {
+            throw NetworkError.serverError(message: "Oturum açmanız gerekiyor.")
+        }
         var users: [BlockedUser] = []
         var seen = Set<String>()
         var page = 1
@@ -211,7 +217,7 @@ class UserService: UserServiceProtocol {
         return try await performRequest(url: url, method: .patch, parameters: request)
     }
     
-    func updateProfile(request: UpdateProfileRequest) async throws -> Empty {
+    func updateProfile(request: UpdateProfileRequest) async throws -> MeResponse {
         let url = "\(baseURL)/user/update"
         return try await performRequest(url: url, method: .patch, parameters: request)
     }

@@ -15,9 +15,14 @@ struct PersonalInfoView: View {
     @State private var canOpenCameraSettings = false
     @State private var isEditing = false
     @State private var selectedPhotoItem: PhotosPickerItem?
+    private let onProfileUpdated: ((String, String, String, String) -> Void)?
     
-    init(user: UserProfile? = nil) {
+    init(
+        user: UserProfile? = nil,
+        onProfileUpdated: ((String, String, String, String) -> Void)? = nil
+    ) {
         _viewModel = StateObject(wrappedValue: PersonalInfoViewModel(user: user))
+        self.onProfileUpdated = onProfileUpdated
     }
     
     var body: some View {
@@ -49,8 +54,8 @@ struct PersonalInfoView: View {
                     Button {
                         if isEditing {
                             Task {
-                                await viewModel.updateProfile()
-                                if viewModel.errorMessage == nil && viewModel.usernameErrorMessage == nil {
+                                if await viewModel.updateProfile() {
+                                    notifyProfileUpdated()
                                     withAnimation { isEditing = false }
                                 }
                             }
@@ -166,7 +171,9 @@ struct PersonalInfoView: View {
                         onSelectRemove: {
                             withAnimation(.easeInOut(duration: 0.2)) { showImageOptions = false }
                             Task {
-                                await viewModel.removeProfileImage()
+                                if await viewModel.removeProfileImage() {
+                                    notifyProfileUpdated()
+                                }
                             }
                         }
                     )
@@ -196,7 +203,11 @@ struct PersonalInfoView: View {
         .fullScreenCover(isPresented: $showCamera, onDismiss: {
             guard let image = capturedImage else { return }
             capturedImage = nil
-            Task { await viewModel.uploadSelectedImage(image) }
+            Task {
+                if await viewModel.uploadSelectedImage(image) {
+                    notifyProfileUpdated()
+                }
+            }
         }) {
             UnifiedImagePicker(image: $capturedImage, sourceType: .camera)
                 .ignoresSafeArea()
@@ -266,11 +277,17 @@ struct PersonalInfoView: View {
                 return
             }
 
-            await viewModel.uploadSelectedImage(image)
+            if await viewModel.uploadSelectedImage(image) {
+                notifyProfileUpdated()
+            }
             selectedPhotoItem = nil
         } catch {
             print("Secilen fotograf okunurken hata: \(error.localizedDescription)")
         }
+    }
+
+    private func notifyProfileUpdated() {
+        onProfileUpdated?(viewModel.name, viewModel.username, viewModel.bio, viewModel.profileImageURL)
     }
 
     @MainActor

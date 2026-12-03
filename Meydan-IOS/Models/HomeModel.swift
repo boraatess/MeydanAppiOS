@@ -26,6 +26,7 @@ struct Room: Identifiable {
     let scheduledText: String? // Ekranda gösterilecek okunabilir format
     let categoryId: String?
     let categoryName: String?
+    let lifecycleStatus: RoomLifecycleStatus
 
     init(
         roomId: String,
@@ -41,7 +42,8 @@ struct Room: Identifiable {
         scheduledDate: Date?,
         scheduledText: String?,
         categoryId: String? = nil,
-        categoryName: String?
+        categoryName: String?,
+        lifecycleStatus: RoomLifecycleStatus? = nil
     ) {
         self.roomId = roomId
         self.creatorUserId = creatorUserId
@@ -57,5 +59,6 @@ struct Room: Identifiable {
         self.scheduledText = scheduledText
         self.categoryId = categoryId
         self.categoryName = categoryName
+        self.lifecycleStatus = lifecycleStatus ?? (isLive ? .live : .planned)
     }
 }

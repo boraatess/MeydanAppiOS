@@ -5,6 +5,7 @@ import FirebaseAuth
 
 @MainActor
 class ChatViewModel: ObservableObject {
+    static let maxPollOptionCount = 5
     // list of messages
     @Published var messages: [Message] = []
     // current message text in the text field
@@ -34,7 +35,13 @@ class ChatViewModel: ObservableObject {
     @Published private(set) var pollVoteSyncError: String?
     @Published private(set) var isOwnPollVoteLoaded = false
     @Published private(set) var hasVotedInActivePoll = false
+    @Published private(set) var isPollDeadlineReached = false
+    private var locallyVotedPollCreatedAt: Double?
     var allowsMultiplePollAnswers: Bool { realtimePoll?.allowMultiple ?? false }
+    var isActivePollExpired: Bool {
+        guard let poll = realtimePoll, poll.isActive, let expiresAt = poll.expiresAt else { return false }
+        return isPollDeadlineReached || Date().timeIntervalSince1970 * 1000 >= expiresAt
+    }
     private var connectionTask: Task<Void, Never>?
     @Published var joinRoomError: String?
     @Published private(set) var isJoiningRoom = false
@@ -133,6 +140,10 @@ class ChatViewModel: ObservableObject {
         let filteredOptions = options.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         pollValidationError = ([trimmedQuestion] + filteredOptions).compactMap { ContentFilter.warning(for: $0) }.first
         guard pollValidationError == nil else { return false }
+        guard filteredOptions.count <= Self.maxPollOptionCount else {
+            pollValidationError = "Ankette en fazla \(Self.maxPollOptionCount) seçenek olabilir."
+            return false
+        }
         guard !trimmedQuestion.isEmpty, filteredOptions.count >= 2 else {
             pollValidationError = "Lütfen anket sorusunu ve en az iki seçeneği girin."
             return false
@@ -147,7 +158,7 @@ class ChatViewModel: ObservableObject {
                 thisMultiple: thisMultiple
             )
             let response = try await RoomService.shared.createPoll(request: request)
-            guard response.success != false else {
+            guard !response.indicatesFailure else {
                 throw NetworkError.serverError(message: response.message ?? "Anket oluşturulamadı.")
             }
             showCreatePollSheet = false
@@ -170,13 +181,14 @@ class ChatViewModel: ObservableObject {
             do {
                 let request = VotePollRequest(roomId: roomId, optionIds: optionIDs)
                 let response = try await RoomService.shared.votePoll(request: request)
-                guard response.success != false else {
+                guard !response.indicatesFailure else {
                     throw NetworkError.serverError(message: response.message ?? "Oy gönderilemedi.")
                 }
                 guard realtimePoll?.createdAt == poll.createdAt else { return }
+                locallyVotedPollCreatedAt = poll.createdAt
                 hasVotedInActivePoll = true
                 showPollVoteSheet = false
-                showPollResultsSheet = true
+                showPollResultsSheet = false
                 // Counts only change when the server's RTDB snapshot arrives.
             } catch {
                 roomActionError = error.localizedDescription
@@ -191,7 +203,10 @@ class ChatViewModel: ObservableObject {
         Task {
             defer { isEndingPoll = false }
             do {
-                _ = try await RoomService.shared.endPoll(roomId: roomId)
+                let response = try await RoomService.shared.endPoll(roomId: roomId)
+                guard !response.indicatesFailure else {
+                    throw NetworkError.serverError(message: response.message ?? "Anket sonlandırılamadı.")
+                }
                 guard realtimePoll?.createdAt == pollCreatedAt else { return }
                 pollState = .ended
                 showCreatePollSheet = false
@@ -462,10 +477,10 @@ class ChatViewModel: ObservableObject {
                 self.activePollOptions = []
                 self.pollState = .none
                 self.hasVotedInActivePoll = false
+                self.isPollDeadlineReached = false
                 self.showPollVoteSheet = false
                 self.showPollResultsSheet = false
                 self.pollSyncError = nil
-                self.pollExpiryTimer?.invalidate()
                 self.stopOwnVoteListener()
                 return
             }
@@ -476,12 +491,15 @@ class ChatViewModel: ObservableObject {
                 self.realtimePoll = poll
                 self.activePollQuestion = poll.question
                 self.activePollOptions = poll.options.map(\.text)
-                self.pollState = poll.isOpen() ? .active : .ended
+                // The backend is authoritative about whether a poll has ended.
+                // expiresAt only closes voting locally while the backend processes expiry.
+                self.pollState = poll.isActive ? .active : .ended
                 self.pollSyncError = nil
                 if isNewPoll {
                     self.showPollVoteSheet = false
                     self.showPollResultsSheet = false
                     self.hasVotedInActivePoll = false
+                    self.isPollDeadlineReached = false
                 }
                 if isNewPoll || self.ownVoteHandle == nil {
                     self.listenForOwnVote(pollCreatedAt: poll.createdAt)
@@ -490,7 +508,7 @@ class ChatViewModel: ObservableObject {
                     self.showPollVoteSheet = false
                     self.showPollResultsSheet = true
                 }
-                self.schedulePollExpiry(poll)
+                self.schedulePollDeadline(poll)
             } catch {
                 self.pollSyncError = "Anket verileri okunamadı. Lütfen odaya tekrar girin."
             }
@@ -511,7 +529,11 @@ class ChatViewModel: ObservableObject {
         ownVoteReference = reference
         ownVoteHandle = reference.observe(.value, with: { [weak self] snapshot in
             guard let self, self.realtimePoll?.createdAt == pollCreatedAt else { return }
-            self.hasVotedInActivePoll = snapshot.exists() && snapshot.childrenCount > 0
+            // Legacy vote records are room-scoped and may belong to a previous poll.
+            // Only trust server records carrying this poll's identity; this-session
+            // successful votes are tracked locally until the next poll is created.
+            self.hasVotedInActivePoll = self.locallyVotedPollCreatedAt == pollCreatedAt
+                || Self.voteSnapshot(snapshot, belongsToPollCreatedAt: pollCreatedAt)
             self.isOwnPollVoteLoaded = true
             self.pollVoteSyncError = nil
         }, withCancel: { [weak self] _ in
@@ -523,6 +545,23 @@ class ChatViewModel: ObservableObject {
         })
     }
 
+    private static func voteSnapshot(_ snapshot: DataSnapshot, belongsToPollCreatedAt createdAt: Double) -> Bool {
+        guard let record = snapshot.value as? [String: Any],
+              let identity = record["pollCreatedAt"] ?? record["createdAt"] ?? record["pollId"] else {
+            return false
+        }
+        let recordedCreatedAt: Double?
+        if let number = identity as? NSNumber {
+            recordedCreatedAt = number.doubleValue
+        } else if let string = identity as? String {
+            recordedCreatedAt = Double(string)
+        } else {
+            recordedCreatedAt = nil
+        }
+        guard let recordedCreatedAt else { return false }
+        return abs(recordedCreatedAt - createdAt) < 1
+    }
+
     private func stopOwnVoteListener() {
         isOwnPollVoteLoaded = false
         if let ownVoteHandle {
@@ -532,18 +571,24 @@ class ChatViewModel: ObservableObject {
         ownVoteReference = nil
     }
 
-    private func schedulePollExpiry(_ poll: RealtimePoll) {
+    private func schedulePollDeadline(_ poll: RealtimePoll) {
         pollExpiryTimer?.invalidate()
         pollExpiryTimer = nil
-        guard poll.isOpen(), let expiresAt = poll.expiresAt else { return }
-        pollExpiryTimer = Timer.scheduledTimer(withTimeInterval: max(0.01, expiresAt / 1000 - Date().timeIntervalSince1970), repeats: false) { [weak self] _ in
+        guard poll.isActive, let expiresAt = poll.expiresAt else {
+            isPollDeadlineReached = false
+            return
+        }
+        let secondsRemaining = expiresAt / 1000 - Date().timeIntervalSince1970
+        if secondsRemaining <= 0 {
+            isPollDeadlineReached = true
+            return
+        }
+        isPollDeadlineReached = false
+        pollExpiryTimer = Timer.scheduledTimer(withTimeInterval: secondsRemaining, repeats: false) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.realtimePoll?.createdAt == poll.createdAt else { return }
-                self.pollState = .ended
-                if self.showPollVoteSheet {
-                    self.showPollVoteSheet = false
-                    self.showPollResultsSheet = true
-                }
+                // Expiry closes voting locally; only the RTDB isActive flag ends the poll.
+                self.isPollDeadlineReached = true
             }
         }
     }

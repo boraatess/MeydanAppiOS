@@ -2,6 +2,7 @@ import SwiftUI
 
 struct BirthdayView: View {
     @StateObject var viewModel: BirthdayViewModel
+    @State private var showAgreementView = false
     
     var body: some View {
         ZStack {
@@ -14,15 +15,17 @@ struct BirthdayView: View {
                         .scaledToFit()
                         .frame(width: 50, height: 50)
                     HStack {
-                        Button(action: viewModel.navigateBack) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 20, weight: .bold))
-                                .foregroundColor(.white)
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
+                        if !viewModel.requiresAgreementAcceptance {
+                            Button(action: viewModel.navigateBack) {
+                                Image(systemName: "chevron.left")
+                                    .font(.system(size: 20, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityLabel("Geri")
+                            .disabled(viewModel.isLoading)
                         }
-                        .accessibilityLabel("Geri")
-                        .disabled(viewModel.isLoading)
                         Spacer()
                     }
                     .padding(.horizontal, 16)
@@ -75,6 +78,15 @@ struct BirthdayView: View {
                     } else {
                         Spacer().frame(height: 30)
                     }
+
+                    if viewModel.requiresAgreementAcceptance {
+                        AgreementAcceptanceRow(
+                            isAccepted: $viewModel.isAgreementAccepted,
+                            errorMessage: viewModel.agreementError,
+                            onAgreementTap: { showAgreementView = true }
+                        )
+                        .padding(.horizontal, 32)
+                    }
                     
                     PrimaryButton(title: "Devam") {
                         Task {
@@ -90,6 +102,9 @@ struct BirthdayView: View {
             .blur(radius: viewModel.isLoading ? 2 : 0)
         }
         .navigationBarHidden(true)
+        .sheet(isPresented: $showAgreementView) {
+            UserAgreementView()
+        }
         .loadingOverlay(isPresented: $viewModel.isLoading, message: "İşlem yapılıyor...")
     }
 }

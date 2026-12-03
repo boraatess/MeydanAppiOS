@@ -110,10 +110,11 @@ struct OtherUserProfileView: View {
                                     .font(.manrope(.bold, size: 16))
                                     .foregroundColor(.white)
                                 
-                                Text(viewModel.userProfile.bio)
-                                    .font(.manrope(.medium, size: 14))
-                                    .foregroundColor(.white.opacity(0.8))
-                                    .lineLimit(3)
+                                ExpandableBioView(
+                                    text: viewModel.userProfile.bio,
+                                    font: .manrope(.medium, size: 14),
+                                    foregroundColor: .white.opacity(0.8)
+                                )
                             }
                             
                             // Follow Button

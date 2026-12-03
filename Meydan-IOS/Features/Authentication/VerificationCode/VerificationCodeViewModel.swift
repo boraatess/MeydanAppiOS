@@ -19,10 +19,11 @@ class VerificationCodeViewModel: ObservableObject {
     private let authFlowState: AuthenticationFlowState
     private let authService: AuthServiceProtocol
     
-    @Published var timeRemaining: Int = 180
+    @Published var timeRemaining: Int = 300
     @Published var progress: Double = 1.0
     private var timer: AnyCancellable?
-    private let totalTime: Int = 180
+    private var expirationDate: Date?
+    private let totalTime: Int = 300
     
     // Girilen doğrulama kodu
     @Published var code: String = ""
@@ -35,12 +36,7 @@ class VerificationCodeViewModel: ObservableObject {
     let mode: Mode
 
     var isCodeLengthValid: Bool {
-        switch mode {
-        case .resetPassword:
-            return code.count == 4
-        case .activateAccount, .emailUpdate:
-            return code.count == 4 || code.count == 6
-        }
+        code.count == 4
     }
     
     init(email: String, userId: String? = nil, password: String? = nil, mode: Mode = .activateAccount, authFlowState: AuthenticationFlowState, authService: AuthServiceProtocol = AuthService()) {
@@ -62,7 +58,7 @@ class VerificationCodeViewModel: ObservableObject {
             isLoading = false
             errorMessage = mode == .resetPassword
                 ? "Lütfen e-postadaki 4 haneli kodu eksiksiz giriniz."
-                : "Lütfen e-postadaki 4 veya 6 haneli kodu eksiksiz giriniz."
+                : "Lütfen e-postadaki 4 haneli kodu eksiksiz giriniz."
             return
         }
 
@@ -109,7 +105,7 @@ class VerificationCodeViewModel: ObservableObject {
         }
     }
     
-    var canResend: Bool { timeRemaining == 0 && !isLoading && !verificationSucceeded }
+    var canResend: Bool { timerExpired && !isLoading && !verificationSucceeded }
 
     func resendLink() {
         guard canResend else { return }
@@ -132,6 +128,7 @@ class VerificationCodeViewModel: ObservableObject {
             case .resetPassword:
                 let request = ForgotPasswordRequest(email: email)
                 _ = try await authService.forgotPassword(request: request)
+                resendSuccessMessage = successFallback
             case .activateAccount:
                 let request = ResendConfirmMailRequest(email: email)
                 let response = try await authService.resendConfirmMail(request: request)
@@ -161,16 +158,17 @@ class VerificationCodeViewModel: ObservableObject {
     
     private func startTimer() {
         timer?.cancel()
-        
+        expirationDate = Date().addingTimeInterval(TimeInterval(timeRemaining))
+
         timer = Timer.publish(every: 1, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
                 guard let self = self else { return }
-                
-                if self.timeRemaining > 0 {
-                    self.timeRemaining -= 1
-                    self.progress = Double(self.timeRemaining) / Double(self.totalTime)
-                } else {
+
+                let remaining = max(0, Int(ceil((self.expirationDate ?? .now).timeIntervalSinceNow)))
+                self.timeRemaining = remaining
+                self.progress = Double(remaining) / Double(self.totalTime)
+                if remaining == 0 {
                     self.timer?.cancel()
                     self.timerExpired = true
                 }

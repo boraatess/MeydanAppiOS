@@ -66,17 +66,23 @@ struct CreatePollView: View {
                         HStack {
                             Spacer()
                             Button(action: {
-                                if options.count < 10 {
+                                if options.count < ChatViewModel.maxPollOptionCount {
                                     options.append("")
                                 }
                             }) {
                                 Image(systemName: "plus.circle")
                                     .font(.system(size: 24))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(options.count < ChatViewModel.maxPollOptionCount ? .white : .white.opacity(0.35))
                             }
+                            .disabled(options.count >= ChatViewModel.maxPollOptionCount)
                             Spacer()
                         }
                         .padding(.top, 8)
+                        if options.count >= ChatViewModel.maxPollOptionCount {
+                            Text("En fazla 5 seçenek ekleyebilirsiniz.")
+                                .font(.manrope(.regular, size: 13))
+                                .foregroundColor(.white.opacity(0.6))
+                        }
                     }
                     
                     // Multiple Answers Checkbox

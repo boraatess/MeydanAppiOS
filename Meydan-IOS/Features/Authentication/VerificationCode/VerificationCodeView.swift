@@ -27,10 +27,10 @@ struct VerificationCodeView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
                 
-                // Dört veya altı haneli kod giriş alanı
+                // Dört haneli doğrulama kodu giriş alanı
                 OTPCodeField(
                     code: $viewModel.code,
-                    length: viewModel.mode == .resetPassword ? 4 : 6,
+                    length: 4,
                     isEnabled: !viewModel.timerExpired
                 )
                     .onChange(of: viewModel.verificationSucceeded) { succeeded in

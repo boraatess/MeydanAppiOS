@@ -18,7 +18,7 @@ protocol AuthServiceProtocol {
     func resendConfirmMail(request: ResendConfirmMailRequest) async throws -> ResendConfirmMailResponse
     func getMe() async throws -> MeResponse
     func updateBirthDate(request: UpdateBirthDateRequest) async throws -> Empty
-    func updateProfile(request: UpdateProfileRequest) async throws -> Empty
+    func updateProfile(request: UpdateProfileRequest) async throws -> MeResponse
     func checkPassword(request: CheckPasswordRequest) async throws -> CheckPasswordResponse
     func setPassword(request: SetPasswordRequest) async throws -> Empty
     func updateEmail(request: UpdateEmailRequest) async throws -> Empty
@@ -120,6 +120,9 @@ class AuthService: NSObject, AuthServiceProtocol {
     
     // MARK: - Me (Current User)
     func getMe() async throws -> MeResponse {
+        guard let token = TokenStorage.shared.token, !token.isEmpty else {
+            throw NetworkError.serverError(message: "Oturum açmanız gerekiyor.")
+        }
         let url = "\(baseURL)/user/me"
         return try await performRequest(url: url, method: .get)
     }
@@ -131,7 +134,7 @@ class AuthService: NSObject, AuthServiceProtocol {
         return try await performRequest(url: url, method: .patch, parameters: request)
     }
     
-    func updateProfile(request: UpdateProfileRequest) async throws -> Empty {
+    func updateProfile(request: UpdateProfileRequest) async throws -> MeResponse {
         let url = "\(baseURL)/user/update"
         return try await performRequest(url: url, method: .patch, parameters: request)
     }

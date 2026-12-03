@@ -44,7 +44,18 @@ struct RealtimePoll: Decodable {
 
     func percentage(at index: Int) -> Int {
         guard options.indices.contains(index), totalVotes > 0 else { return 0 }
-        return Int(Double(options[index].votes) / Double(totalVotes) * 100)
+        let exactPercentages = options.map { Double($0.votes) / Double(totalVotes) * 100 }
+        var roundedPercentages = exactPercentages.map { Int($0.rounded(.down)) }
+        let remainingPoints = 100 - roundedPercentages.reduce(0, +)
+        let remainderOrder = exactPercentages.indices.sorted {
+            let leftRemainder = exactPercentages[$0] - Double(roundedPercentages[$0])
+            let rightRemainder = exactPercentages[$1] - Double(roundedPercentages[$1])
+            return leftRemainder == rightRemainder ? $0 < $1 : leftRemainder > rightRemainder
+        }
+        for optionIndex in remainderOrder.prefix(remainingPoints) {
+            roundedPercentages[optionIndex] += 1
+        }
+        return roundedPercentages[index]
     }
 
     func isOpen(at date: Date = Date()) -> Bool {

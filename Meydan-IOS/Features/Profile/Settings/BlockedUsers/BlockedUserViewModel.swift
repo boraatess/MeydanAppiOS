@@ -19,6 +19,11 @@ class BlockedUserViewModel: ObservableObject {
     }
     
     func getBlockedUsers() async {
+        guard let token = TokenStorage.shared.token, !token.isEmpty else {
+            blockedUsers = []
+            errorMessage = nil
+            return
+        }
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }

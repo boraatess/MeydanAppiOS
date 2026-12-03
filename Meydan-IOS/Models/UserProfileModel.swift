@@ -92,7 +92,9 @@ struct PastBroadcast: Identifiable, Hashable {
 
 struct ScheduledBroadcast: Identifiable, Hashable {
     let id: String
-    var isLive: Bool
+    var lifecycleStatus: RoomLifecycleStatus
+    var isLive: Bool { lifecycleStatus == .live }
+    var isClosing: Bool { lifecycleStatus == .closing }
     let title: String
     let date: String
     let time: String
@@ -106,7 +108,7 @@ struct ScheduledBroadcast: Identifiable, Hashable {
 
     init(
         id: String = UUID().uuidString,
-        isLive: Bool = false,
+        lifecycleStatus: RoomLifecycleStatus = .planned,
         title: String,
         date: String,
         time: String,
@@ -119,7 +121,7 @@ struct ScheduledBroadcast: Identifiable, Hashable {
         profileImageURL: String = ""
     ) {
         self.id = id
-        self.isLive = isLive
+        self.lifecycleStatus = lifecycleStatus
         self.title = title
         self.date = date
         self.time = time

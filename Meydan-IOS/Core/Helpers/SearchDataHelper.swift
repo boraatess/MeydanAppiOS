@@ -73,7 +73,8 @@ enum SearchDataHelper {
             scheduledDate: scheduledDate,
             scheduledText: scheduledText,
             categoryId: apiRoom.category?._id,
-            categoryName: apiRoom.category?.name
+            categoryName: apiRoom.category?.name,
+            lifecycleStatus: apiRoom.lifecycleStatus
         )
     }
 
@@ -89,11 +90,12 @@ enum SearchDataHelper {
                 creatorUsername: post.creatorUsername,
                 creatorFullName: post.creatorName,
                 creatorImageName: post.creatorImageName,
-                isLive: true,
+                isLive: post.isLive,
                 scheduledDate: nil,
                 scheduledText: nil,
                 categoryId: post.categoryId,
-                categoryName: post.categoryName
+                categoryName: post.categoryName,
+                lifecycleStatus: RoomLifecycleStatus(code: post.status)
             )
         }
     }

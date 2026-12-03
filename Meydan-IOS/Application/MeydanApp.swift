@@ -84,9 +84,10 @@ struct MeydanApp: App {
             .onChange(of: authManager.isAuthenticated) { isAuth in
                 if isAuth {
                     if appFlowState.route == .auth || appFlowState.route == .onboarding {
-                        appFlowState.navigate(to: .main)
+                        Task { await runBootstrap(isInitial: true) }
+                    } else {
+                        Task { await runBootstrap() }
                     }
-                    Task { await runBootstrap() }
                 } else {
                     TokenStorage.shared.clear()
                     if isSplashFinished {
@@ -178,6 +179,7 @@ private func runBootstrap(isInitial: Bool = false) async {
         let me = try await AuthService().getMe()
         let user = me.user
         let isConfirmed = user.confirmed ?? false
+        let hasBirthday = !(user.birthDate?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         let hobbies = user.profile?.hobbies ?? []
         
         if !isConfirmed {
@@ -186,6 +188,10 @@ private func runBootstrap(isInitial: Bool = false) async {
             let target = AppFlowState.Route.verifyEmail(email: email, userId: userId)
             if appFlowState.route != target {
                 appFlowState.navigate(to: target)
+            }
+        } else if !hasBirthday {
+            if appFlowState.route != .birthday {
+                appFlowState.navigate(to: .birthday)
             }
         } else if hobbies.isEmpty {
             if appFlowState.route != .interests {

@@ -3,7 +3,7 @@ import SwiftUI
 struct ChatView: View {
     @ObservedObject private var blockedUsers = BlockedUsersStore.shared
     private var visibleMessages: [Message] {
-        viewModel.messages.filter { blockedUsers.allows(userId: $0.senderId, username: $0.resolvedUsername) }
+        viewModel.messages
     }
 
     @StateObject private var viewModel: ChatViewModel
@@ -451,9 +451,7 @@ struct ChatView: View {
     @ViewBuilder
     private var pollNotificationBar: some View {
         Button(action: {
-            if viewModel.pollState == .active && viewModel.hasVotedInActivePoll {
-                viewModel.showPollResultsSheet = true
-            } else if viewModel.pollState == .active {
+            if viewModel.pollState == .active && !viewModel.hasVotedInActivePoll {
                 viewModel.showPollVoteSheet = true
             } else if viewModel.pollState == .ended {
                 viewModel.showPollResultsSheet = true
@@ -466,7 +464,9 @@ struct ChatView: View {
                             Text(viewModel.activePollQuestion)
                                 .font(.manrope(.medium, size: 16))
                                 .lineLimit(2)
-                            Text(viewModel.hasVotedInActivePoll ? "Anket Sonuçlarını Gör" : "Ankete Katıl")
+                            Text(viewModel.isActivePollExpired
+                                 ? "Süre doldu · Sonuçlar bekleniyor"
+                                 : (viewModel.hasVotedInActivePoll ? "Oy Verdiniz · Sonuçlar anket bitince" : "Ankete Katıl"))
                                 .font(.manrope(.bold, size: 16))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -503,6 +503,7 @@ struct ChatView: View {
             .shadow(color: .black.opacity(0.35), radius: 8, x: 0, y: 4)
         }
         .buttonStyle(.plain)
+        .disabled(viewModel.pollState == .active && viewModel.hasVotedInActivePoll)
         .padding(.horizontal, 16)
         .padding(.top, 10)
         .padding(.bottom, 8)

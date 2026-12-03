@@ -27,6 +27,54 @@ struct RoomsResults: Decodable, Sendable {
     let interestRooms: [RoomResponse]
 }
 
+enum RoomLifecycleStatus: String, Hashable, Sendable {
+    case planned = "PLANNED"
+    case live = "LIVE"
+    case closing = "CLOSING"
+    case ended = "ENDED"
+    case unknown = "UNKNOWN"
+
+    var displayTitle: String {
+        switch self {
+        case .planned: return "Planlandı"
+        case .live: return "Yayında"
+        case .closing: return "Kapandı"
+        case .ended: return "Sonlandı"
+        case .unknown: return "Durum bilinmiyor"
+        }
+    }
+
+    var code: Int {
+        switch self {
+        case .planned: return 0
+        case .live: return 1
+        case .ended: return 2
+        case .closing: return 3
+        case .unknown: return -1
+        }
+    }
+
+    init(code: Int) {
+        switch code {
+        case 0: self = .planned
+        case 1: self = .live
+        case 2: self = .ended
+        case 3: self = .closing
+        default: self = .unknown
+        }
+    }
+
+    init(apiValue: String) {
+        switch apiValue.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() {
+        case "PLANNED", "PLANNING", "SCHEDULED", "PENDING": self = .planned
+        case "LIVE": self = .live
+        case "CLOSING": self = .closing
+        case "ENDED", "FINISHED", "COMPLETED": self = .ended
+        default: self = .unknown
+        }
+    }
+}
+
 struct RoomResponse: Decodable, Sendable {
     let _id: String
     let host: HostResponse
@@ -35,6 +83,8 @@ struct RoomResponse: Decodable, Sendable {
     let coverImage: String?
     let category: CategoryResponse?
     let status: Int
+    let lifecycleStatus: RoomLifecycleStatus
+    var isClosing: Bool { lifecycleStatus == .closing }
     let date: String?
     let details: [RoomDetailResponse]?
     let createdAt: String?
@@ -72,15 +122,13 @@ struct RoomResponse: Decodable, Sendable {
         category = try? container.decode(CategoryResponse.self, forKey: .category)
         if let numericStatus = try? container.decode(Int.self, forKey: .status) {
             status = numericStatus
+            lifecycleStatus = RoomLifecycleStatus(code: numericStatus)
         } else if let namedStatus = try? container.decode(String.self, forKey: .status) {
-            switch namedStatus.uppercased() {
-            case "LIVE":        status = 1
-            case "ENDED", "FINISHED", "COMPLETED": status = 2
-            case "SCHEDULED", "PLANNED", "PENDING": status = 0
-            default:            status = -1
-            }
+            lifecycleStatus = RoomLifecycleStatus(apiValue: namedStatus)
+            status = lifecycleStatus.code
         } else {
             status = -1
+            lifecycleStatus = .unknown
         }
         date = try? container.decode(String.self, forKey: .date)
         details = try? container.decode([RoomDetailResponse].self, forKey: .details)

@@ -30,6 +30,12 @@ struct PollVoteView: View {
                 Text(viewModel.activePollQuestion)
                     .font(.manrope(.medium, size: 20))
                     .foregroundColor(.white)
+
+                if viewModel.isActivePollExpired {
+                    Text("Anket süresi doldu. Sonuçlar sunucudan bekleniyor.")
+                        .font(.footnote)
+                        .foregroundColor(.white.opacity(0.7))
+                }
                 
                 if let error = viewModel.pollSyncError ?? viewModel.pollVoteSyncError {
                     Text(error).font(.footnote).foregroundColor(.red)
@@ -37,6 +43,7 @@ struct PollVoteView: View {
                 VStack(spacing: 16) {
                     ForEach(0..<viewModel.activePollOptions.count, id: \.self) { index in
                         Button(action: {
+                            guard !viewModel.isActivePollExpired else { return }
                             if viewModel.allowsMultiplePollAnswers {
                                 if selectedOptions.contains(index) { selectedOptions.remove(index) }
                                 else { selectedOptions.insert(index) }
@@ -59,15 +66,13 @@ struct PollVoteView: View {
                             )
                             .foregroundColor(.white)
                         }
+                        .disabled(viewModel.isActivePollExpired)
                     }
                 }
 
                 if viewModel.isCurrentUserRoomOwner {
                     Button(action: {
                         viewModel.endPoll()
-                        withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
-                            viewModel.showPollVoteSheet = false
-                        }
                     }) {
                         Text("Anketi Sonlandır")
                             .font(.manrope(.bold, size: 18))
@@ -90,7 +95,7 @@ struct PollVoteView: View {
                         .background(!selectedOptions.isEmpty ? Color.branding : Color.gray)
                         .cornerRadius(16)
                 }
-                .disabled(selectedOptions.isEmpty || viewModel.isVoting || viewModel.pollSyncError != nil || viewModel.hasVotedInActivePoll || !viewModel.isOwnPollVoteLoaded || viewModel.pollVoteSyncError != nil)
+                .disabled(selectedOptions.isEmpty || viewModel.isActivePollExpired || viewModel.isVoting || viewModel.pollSyncError != nil || viewModel.hasVotedInActivePoll || !viewModel.isOwnPollVoteLoaded || viewModel.pollVoteSyncError != nil)
                 .padding(.top, 8)
             }
             .padding(.horizontal, 14)

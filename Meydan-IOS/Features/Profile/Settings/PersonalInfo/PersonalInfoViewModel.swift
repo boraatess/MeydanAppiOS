@@ -17,7 +17,6 @@ class PersonalInfoViewModel: ObservableObject {
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
 
-    private let currentUserProfileCacheKey = "profile.currentUser"
     private let calendar = Calendar(identifier: .gregorian)
     private let iso8601Formatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
@@ -89,13 +88,14 @@ class PersonalInfoViewModel: ObservableObject {
         }
     }
 
-    func uploadSelectedImage(_ image: UIImage) async {
+    func uploadSelectedImage(_ image: UIImage) async -> Bool {
         guard let imageData = image.jpegData(compressionQuality: 0.8) else {
-            print("Secilen gorsel JPEG formatina donusturulemedi")
-            return
+            errorMessage = "Seçilen fotoğraf yüklenemedi. Lütfen başka bir fotoğraf deneyin."
+            return false
         }
 
         isLoading = true
+        errorMessage = nil
         defer { isLoading = false }
 
         do {
@@ -103,28 +103,29 @@ class PersonalInfoViewModel: ObservableObject {
             self.selectedProfileImage = image
             self.profileImageURL = uploadedURL
             print("Profil fotografi basariyla yuklendi: \(uploadedURL)")
-            
-            // Fotoğraf yüklendiğinde otomatik olarak backend'e de kaydet
-            await updateProfile()
+            errorMessage = nil
+            return true
         } catch {
             print("Profil fotografi yuklenirken hata: \(error.localizedDescription)")
+            errorMessage = "Profil fotoğrafı yüklenemedi. Lütfen tekrar deneyin."
+            return false
         }
     }
 
-    func removeProfileImage() async {
+    func removeProfileImage() async -> Bool {
         selectedProfileImage = nil
         profileImageURL = ""
-        await updateProfile()
+        return await updateProfile()
     }
     
-    func updateProfile() async {
+    func updateProfile() async -> Bool {
         usernameErrorMessage = nil
         guard bio.count <= Self.bioCharacterLimit else {
             errorMessage = "Biyografi en fazla \(Self.bioCharacterLimit) karakter olabilir."
-            return
+            return false
         }
         errorMessage = [name, username, bio].compactMap { ContentFilter.warning(for: $0) }.first
-        guard errorMessage == nil else { return }
+        guard errorMessage == nil else { return false }
         isLoading = true
         defer { isLoading = false }
 
@@ -132,7 +133,7 @@ class PersonalInfoViewModel: ObservableObject {
 
         if !normalizedBirthday.isEmpty, !isAtLeast15YearsOld(birthday: normalizedBirthday) {
             errorMessage = "Uygulamamizi yalnizca 15 yas ve uzerindeki kisiler kullanabilir."
-            return
+            return false
         }
         
         let normalizedUsername = normalizedUsernameString(from: username)
@@ -148,12 +149,15 @@ class PersonalInfoViewModel: ObservableObject {
         print("update profile request : \(request)")
         
         do {
-            _ = try await UserService.shared.updateProfile(request: request)
+            let response = try await UserService.shared.updateProfile(request: request)
+            let updatedUser = response.user
+            name = updatedUser.fullName ?? name
+            username = displayUsername(from: updatedUser.username ?? normalizedUsername)
+            bio = updatedUser.profile?.bio ?? bio
+            birthDate = displayBirthdayString(from: updatedUser.birthDate ?? normalizedBirthday)
+            profileImageURL = updatedUser.profile?.avatar ?? profileImageURL
             print("Profil başarıyla güncellendi")
-            AppMemoryCache.shared.removeValue(forKey: currentUserProfileCacheKey)
-            // Refresh local data to be sure
-            await fetchUserData()
-            
+            return true
         } catch {
             let message: String
             if case NetworkError.serverError(let rawMessage) = error {
@@ -173,6 +177,7 @@ class PersonalInfoViewModel: ObservableObject {
                 errorMessage = error.localizedDescription
             }
             print("Profil güncellenirken hata: \(error.localizedDescription)")
+            return false
         }
     }
 

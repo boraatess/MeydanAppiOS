@@ -47,9 +47,9 @@ struct RoomCardView: View {
                 HStack {
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(room.isLive ? Color.red : Color.yellow)
+                            .fill(statusColor)
                             .frame(width: 16, height: 16)
-                        Text(room.isLive ? "Yayında" : "Planlandı")
+                        Text(room.lifecycleStatus.displayTitle)
                             .font(.manrope(.semiBold, size: 14))
                             .foregroundColor(.white)
                     }
@@ -138,7 +138,7 @@ struct RoomCardView: View {
                         .contentShape(RoundedRectangle(cornerRadius: 16))
                         .padding(8)
                         .zIndex(5)
-                    } else {
+                    } else if room.lifecycleStatus == .planned {
                         HStack(spacing: 12) {
                             HStack {
                                 Text(room.scheduledText ?? "")
@@ -168,6 +168,15 @@ struct RoomCardView: View {
                             .contentShape(Rectangle())
                         }
                         .padding(8)
+                    } else {
+                        Text(room.lifecycleStatus.displayTitle)
+                            .font(.manrope(.bold, size: 14))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 56)
+                            .background(Color(hex: "1B1B1B"))
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .padding(8)
                     }
                 }
                 .padding(4)
@@ -186,6 +195,14 @@ struct RoomCardView: View {
         let username = room.creatorUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !username.isEmpty else { return "@unknown" }
         return username.hasPrefix("@") ? username.lowercased() : "@\(username.lowercased())"
+    }
+
+    private var statusColor: Color {
+        switch room.lifecycleStatus {
+        case .planned: return Color.yellow
+        case .live: return Color.red
+        case .closing, .ended, .unknown: return Color.gray
+        }
     }
 }
 

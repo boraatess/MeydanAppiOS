@@ -59,7 +59,41 @@ class ProfileViewModel: ObservableObject {
     }
 
     func onAppear() async {
-        await fetchData(force: true)
+        await fetchData(force: false)
+    }
+
+    func applyPersonalInfoUpdate(name: String, username: String, bio: String, avatar: String) {
+        guard let currentProfile = userProfile else { return }
+        let formattedUsername = Self.formattedUsername(username)
+        userProfile = UserProfile(
+            id: currentProfile.id,
+            name: name,
+            username: formattedUsername,
+            bio: bio,
+            streamCount: currentProfile.streamCount,
+            followersCount: currentProfile.followersCount,
+            followingCount: currentProfile.followingCount,
+            profileImageURL: avatar,
+            email: currentProfile.email,
+            authProvider: currentProfile.authProvider
+        )
+        scheduledBroadcasts = scheduledBroadcasts.map { broadcast in
+            ScheduledBroadcast(
+                id: broadcast.id,
+                lifecycleStatus: broadcast.lifecycleStatus,
+                title: broadcast.title,
+                date: broadcast.date,
+                time: broadcast.time,
+                imageURL: broadcast.imageURL,
+                scheduledDate: broadcast.scheduledDate,
+                categoryId: broadcast.categoryId,
+                categoryName: broadcast.categoryName,
+                fullName: name,
+                username: formattedUsername,
+                profileImageURL: avatar
+            )
+        }
+        cacheCurrentData()
     }
 
     func startRoom(id: String) async -> Bool {
@@ -98,7 +132,7 @@ class ProfileViewModel: ObservableObject {
 
     private func markRoomLive(id: String) {
         if let index = scheduledBroadcasts.firstIndex(where: { $0.id == id }) {
-            scheduledBroadcasts[index].isLive = true
+            scheduledBroadcasts[index].lifecycleStatus = .live
             scheduledBroadcasts = ScheduledBroadcast.orderedForProfile(scheduledBroadcasts)
         }
         AppMemoryCache.shared.removeValue(forKey: cacheKey)
@@ -185,14 +219,14 @@ class ProfileViewModel: ObservableObject {
 
     private func applyUserRooms(_ rooms: [RoomResponse]) {
         scheduledBroadcasts = rooms
-            .filter { $0.status == 0 || $0.status == 1 }
+            .filter { $0.lifecycleStatus != .unknown }
 	            .map { room in
 	                let scheduledDate = parsedDate(from: room.date) ?? Date()
 	                let username = room.host.username.isEmpty ? userProfile?.username ?? "" : room.host.username
 	                let avatar = room.host.profileAvatar ?? userProfile?.profileImageURL ?? ""
 	                return ScheduledBroadcast(
 	                    id: room._id,
-                            isLive: room.status == 1,
+	                    lifecycleStatus: room.lifecycleStatus,
 	                    title: room.title,
 	                    date: formattedDate(from: room.date),
 	                    time: formattedTime(from: room.date),

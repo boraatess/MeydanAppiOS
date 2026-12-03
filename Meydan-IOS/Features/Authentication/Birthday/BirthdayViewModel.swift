@@ -30,6 +30,8 @@ class BirthdayViewModel: ObservableObject {
     
     @Published var isLoading = false
     @Published var errorMessage: String?
+    @Published var isAgreementAccepted = false
+    @Published var agreementError: String?
     
     let days = Array(1...31)
     let months = [
@@ -49,6 +51,7 @@ class BirthdayViewModel: ObservableObject {
     private let appFlowState: AppFlowState
     
     var registrationData: RegisterRequest?
+    var requiresAgreementAcceptance: Bool { registrationData == nil }
     
     init(authService: AuthServiceProtocol, 
          authManager: AuthenticationManager, 
@@ -73,6 +76,11 @@ class BirthdayViewModel: ObservableObject {
 
     func submitRegister() async {
         guard !isLoading else { return }
+        agreementError = nil
+        if requiresAgreementAcceptance && !isAgreementAccepted {
+            agreementError = "Devam etmek için kullanıcı sözleşmesini onaylamalısınız."
+            return
+        }
         guard let day = selectedDay, let month = selectedMonth, let year = selectedYear else {
             errorMessage = "Lütfen tüm alanları doldurun."
             return
@@ -144,20 +152,10 @@ class BirthdayViewModel: ObservableObject {
                     authFlowState.navigate(to: .activationOTP(email: data.email))
                 }
             } else {
-                // CASE 2: Existing user profile completion
-                
-                /*
+                // Social sign-in profile completion: save the birthday before interests.
                 let request = UpdateBirthDateRequest(birthday: dateString)
                 _ = try await authService.updateBirthDate(request: request)
-                */
-                
-                // After update, check next steps
-                let me = try await AuthService().getMe()
-                if (me.user.profile?.hobbies ?? []).isEmpty {
-                    appFlowState.navigate(to: .interests)
-                } else {
-                    appFlowState.navigate(to: .main)
-                }
+                appFlowState.navigate(to: .interests)
             }
         } catch let error as NetworkError {
             if case .serverError(let msg) = error {

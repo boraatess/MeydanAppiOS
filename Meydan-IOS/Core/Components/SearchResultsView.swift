@@ -122,9 +122,9 @@ private struct SearchRoomRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(room.isLive ? Color.red : Color.yellow)
+                        .fill(statusColor)
                         .frame(width: 14, height: 14)
-                    Text(room.isLive ? "Yayında" : "Planlandı")
+                    Text(room.lifecycleStatus.displayTitle)
                         .font(.manrope(.medium, size: 14))
                     Spacer()
                     Button(action: onOptionsTap) {
@@ -168,13 +168,19 @@ private struct SearchRoomRow: View {
                             .clipShape(RoundedRectangle(cornerRadius: 16))
                     }
                     .disabled(room.roomId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                } else {
+                } else if room.lifecycleStatus == .planned {
                     Text(scheduledLabel)
                         .font(.manrope(.medium, size: 16))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(Color(hex: "1B1B1B"))
                         .clipShape(RoundedRectangle(cornerRadius: 16))
                         .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.1)))
+                } else {
+                    Text(room.lifecycleStatus.displayTitle)
+                        .font(.manrope(.medium, size: 16))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(Color(hex: "1B1B1B"))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
                 }
             }
             .padding(12)
@@ -191,6 +197,14 @@ private struct SearchRoomRow: View {
         formatter.locale = Locale(identifier: "tr_TR")
         formatter.dateFormat = "dd.MM.yy HH.mm"
         return formatter.string(from: date)
+    }
+
+    private var statusColor: Color {
+        switch room.lifecycleStatus {
+        case .planned: return .yellow
+        case .live: return .red
+        case .closing, .ended, .unknown: return .gray
+        }
     }
 }
 

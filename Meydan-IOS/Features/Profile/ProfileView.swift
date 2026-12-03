@@ -151,7 +151,9 @@ struct ProfileView: View {
                 case .settings(let user):
                     SettingsView(user: user)
                 case .personalInfo(let user):
-                    PersonalInfoView(user: user)
+                    PersonalInfoView(user: user) { name, username, bio, avatar in
+                        viewModel.applyPersonalInfoUpdate(name: name, username: username, bio: bio, avatar: avatar)
+                    }
                 case .contactUs:
                     ContactUsView()
                 case .accountSettings(let user):
@@ -230,7 +232,8 @@ struct ProfileView: View {
                 roomId: broadcast.id,
                 roomTitle: broadcast.title,
                 roomOwnerUsername: viewModel.userProfile?.username ?? "",
-                roomOwnerUserId: viewModel.userID
+                roomOwnerUserId: viewModel.userID,
+                roomOwnerAvatarURL: viewModel.userProfile?.profileImageURL
             )
         }
     }
@@ -322,15 +325,11 @@ private struct ProfileHeaderSection: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 
-                Text(user.bio)
-                    .font(.manrope(.medium, size: 16))
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.leading)
-                    .lineLimit(3)
-                    .lineSpacing(2)
-                    .truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                ExpandableBioView(
+                    text: user.bio,
+                    font: .manrope(.medium, size: 16),
+                    foregroundColor: .white
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

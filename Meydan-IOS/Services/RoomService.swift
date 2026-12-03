@@ -277,7 +277,8 @@ final class RoomService: RoomServiceProtocol {
             scheduledDate: scheduledDate,
             scheduledText: scheduledText,
             categoryId: apiRoom.category?._id,
-            categoryName: apiRoom.category?.name
+            categoryName: apiRoom.category?.name,
+            lifecycleStatus: apiRoom.lifecycleStatus
         )
     }
 

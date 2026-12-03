@@ -304,12 +304,13 @@ final class OtherUserProfileViewModel: ObservableObject {
 
     private func apply(_ rooms: [RoomResponse]) {
         scheduledBroadcasts = rooms
-            .filter { $0.status == 0 || $0.status == 1 }
+            .filter { $0.lifecycleStatus != .unknown }
             .map { room in
                 let username = room.host.username.isEmpty ? userProfile.username : room.host.username
                 let avatar = room.host.profileAvatar ?? userProfile.profileImageURL
                 return ScheduledBroadcast(
                     id: room._id,
+                    lifecycleStatus: room.lifecycleStatus,
                     title: room.title,
                     date: formattedDate(from: room.date),
                     time: formattedTime(from: room.date),

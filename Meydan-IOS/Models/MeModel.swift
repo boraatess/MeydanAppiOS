@@ -8,10 +8,17 @@ struct MeResponse: Decodable, Sendable {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         status = try container.decodeIfPresent(String.self, forKey: .status)
-        if container.contains(.data) {
-            user = try container.nestedContainer(keyedBy: CodingKeys.self, forKey: .data).decode(MeUser.self, forKey: .user)
-        } else {
+        if container.contains(.user) {
             user = try container.decode(MeUser.self, forKey: .user)
+        } else if container.contains(.data) {
+            let dataDecoder = try container.superDecoder(forKey: .data)
+            if let dataContainer = try? dataDecoder.container(keyedBy: CodingKeys.self), dataContainer.contains(.user) {
+                user = try dataContainer.decode(MeUser.self, forKey: .user)
+            } else {
+                user = try MeUser(from: dataDecoder)
+            }
+        } else {
+            user = try MeUser(from: decoder)
         }
     }
 }

@@ -168,6 +168,12 @@ struct RoomMentionNotificationRequest: Encodable, Sendable {
 struct RoomActionResponse: Decodable, Sendable {
     let status: String?
     let message: String?
+
+    var indicatesFailure: Bool {
+        guard let status else { return false }
+        return ["ERROR", "FAILED", "FAILURE", "FAIL", "DENIED", "FALSE", "INVALID", "NOT_FOUND", "UNAUTHORIZED", "FORBIDDEN", "BAD_REQUEST"]
+            .contains(status.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())
+    }
 }
 
 struct RoomExploreResponse: Decodable, Sendable {
@@ -226,6 +232,13 @@ struct CreatePollResponse: Decodable, Sendable {
     let success: Bool?
     let status: String?
     let message: String?
+
+    var indicatesFailure: Bool {
+        if let success { return !success }
+        guard let status else { return false }
+        return ["ERROR", "FAILED", "FAILURE", "FAIL", "DENIED", "FALSE", "INVALID", "NOT_FOUND", "UNAUTHORIZED", "FORBIDDEN", "BAD_REQUEST"]
+            .contains(status.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())
+    }
 }
 
 struct VotePollRequest: Encodable, Sendable {
@@ -237,6 +250,13 @@ struct VotePollResponse: Decodable, Sendable {
     let success: Bool?
     let status: String?
     let message: String?
+
+    var indicatesFailure: Bool {
+        if let success { return !success }
+        guard let status else { return false }
+        return ["ERROR", "FAILED", "FAILURE", "FAIL", "DENIED", "FALSE", "INVALID", "NOT_FOUND", "UNAUTHORIZED", "FORBIDDEN", "BAD_REQUEST"]
+            .contains(status.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())
+    }
 }
 
 struct ShareURLResponse: Decodable, Sendable {

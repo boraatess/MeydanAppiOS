@@ -122,6 +122,7 @@ struct DiscoverView: View {
                                 creatorUsername: room.creatorUsername,
                                 creatorImageName: room.creatorImageName,
                                 viewersCount: room.viewersCount,
+                                status: room.lifecycleStatus.code,
                                 isVerified: false
                             )
                             withAnimation { showOptions = true }
@@ -488,7 +489,7 @@ struct DiscoverCardContent: View {
             HStack {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill(post.isLive ? Color.red : Color.yellow)
+                        .fill(post.isLive ? Color.red : (post.isPlanned ? Color.yellow : Color.gray))
                         .frame(width: 16, height: 16)
                     Text(post.statusLabel)
                         .font(.manrope(.bold, size: 14))
@@ -616,6 +617,15 @@ struct DiscoverCardContent: View {
                         .accessibilityLabel(isNotificationSubscribed ? "Yayın hatırlatıcısını kapat" : "Yayın başlayınca bildir")
                     }
                     .padding(.horizontal, 16)
+                } else {
+                    Text(post.statusLabel)
+                        .font(.manrope(.bold, size: 14))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 56)
+                        .background(Color(hex: "1B1B1B"))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .padding(.horizontal, 16)
                 }
                 
             }
